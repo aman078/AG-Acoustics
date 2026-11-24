@@ -29,6 +29,7 @@ import { TUNINGS, TuningPreset } from './data/tunings';
 import { StrobeTuner } from './components/StrobeTuner';
 import { HeadstockTuner } from './components/HeadstockTuner';
 import { checkForAppUpdate, AppUpdateInfo, CURRENT_APP_VERSION } from './services/updateService';
+import { MusicianGuide } from './components/MusicianGuide';
 import { App as CapApp } from '@capacitor/app';
 import { SplashScreen } from '@capacitor/splash-screen';
 
@@ -641,6 +642,16 @@ export const App: React.FC = () => {
               <span className="hidden sm:inline">{theme === 'clean' ? 'CLEAN' : 'DARK'}</span>
             </button>
 
+            {/* Musician Guide & Theory Link */}
+            <a
+              href="#musician-guide"
+              className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.1] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 font-medium text-xs flex items-center gap-1.5 transition cursor-pointer min-h-[36px]"
+              title="Musician Handbook & Privacy Policy"
+            >
+              <BookOpen className="w-3.5 h-3.5 text-[#f15a24]" />
+              <span className="hidden sm:inline">Handbook</span>
+            </a>
+
             {/* Single, Direct 1-Click Install App Button */}
             {!isInstalled && (
               <button
@@ -992,6 +1003,9 @@ export const App: React.FC = () => {
           )}
         </React.Suspense>
       </main>
+
+      {/* Educational Musician Handbook & Legal Compliance for Web & AdSense */}
+      <MusicianGuide />
 
       {/* Persistent Bottom Glass Dock Navigation with iOS Home-Indicator Safe-Area Inset */}
       <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-white/[0.08] bg-[#0A0D15]/95 backdrop-blur-2xl px-2 sm:px-4 pt-2 pb-[max(10px,env(safe-area-inset-bottom,0px))]">
