@@ -32,7 +32,7 @@ import { checkForAppUpdate, AppUpdateInfo, CURRENT_APP_VERSION } from './service
 import { MusicianGuide } from './components/MusicianGuide';
 import { App as CapApp } from '@capacitor/app';
 import { SplashScreen } from '@capacitor/splash-screen';
-import { initAdMob } from './services/admobService';
+import { initAdMob, hideBottomBanner, resumeBottomBanner } from './services/admobService';
 
 // High-Performance Dynamic Code-Splitting:
 // Heavy modals and tabs are lazy loaded to slash initial bundle size from ~544kB to ~120kB
@@ -252,6 +252,16 @@ export const App: React.FC = () => {
   const [isInstallModalOpen, setIsInstallModalOpen] = useState<boolean>(false);
   const [isInstalled, setIsInstalled] = useState<boolean>(false);
   const [isSongOpen, setIsSongOpen] = useState<boolean>(false);
+
+  // Auto-hide native AdMob banner when full-screen song sheet or dialog modals are active, restoring on close
+  const isAnyModalActive = isSongOpen || isTuningModalOpen || isInstallModalOpen || isUpdateModalOpen;
+  useEffect(() => {
+    if (isAnyModalActive) {
+      hideBottomBanner();
+    } else {
+      resumeBottomBanner();
+    }
+  }, [isAnyModalActive]);
 
   // Android Hardware & Gesture Back Button Handling
   useEffect(() => {
@@ -600,7 +610,12 @@ export const App: React.FC = () => {
   const isSharp = isListening && detectedFreq && centsOffset > 3;
 
   return (
-    <div className="min-h-screen min-h-[100dvh] bg-[#07090E] text-slate-100 flex flex-col justify-between selection:bg-[#f15a24] selection:text-white font-sans pb-[max(80px,calc(5rem+env(safe-area-inset-bottom,0px)))]">
+    <div 
+      className="min-h-screen min-h-[100dvh] bg-[#07090E] text-slate-100 flex flex-col justify-between selection:bg-[#f15a24] selection:text-white font-sans"
+      style={{
+        paddingBottom: 'calc(max(80px, calc(5rem + env(safe-area-inset-bottom, 0px))) + var(--admob-banner-height, 0px))'
+      }}
+    >
       {/* Top Studio Navbar with iOS Notch Safe-Area Inset */}
       <header className="border-b border-white/[0.08] bg-[#0A0D15]/90 backdrop-blur-xl sticky top-0 z-40 px-4 pt-[max(12px,env(safe-area-inset-top,0px))] pb-3">
         <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
@@ -969,7 +984,7 @@ export const App: React.FC = () => {
         <React.Suspense fallback={<ViewLoadingFallback />}>
           {/* TAB 2: SONGS & TABS */}
           {activeTab === 'songs' && (
-            <div className="w-full h-[80vh] flex flex-col">
+            <div className="w-full h-[calc(100dvh-13.5rem-var(--admob-banner-height,0px))] min-h-[420px] flex flex-col">
               <SongSearchModal
                 isOpen={true}
                 isEmbedded={true}
@@ -981,7 +996,7 @@ export const App: React.FC = () => {
 
           {/* TAB 3: PRO METRONOME */}
           {activeTab === 'metronome' && (
-            <div className="w-full h-[78vh] flex items-center justify-center">
+            <div className="w-full h-[calc(100dvh-13.5rem-var(--admob-banner-height,0px))] min-h-[420px] flex items-center justify-center">
               <MetronomeModal
                 isOpen={true}
                 isEmbedded={true}
@@ -992,7 +1007,7 @@ export const App: React.FC = () => {
 
           {/* TAB 4: CHORD DICTIONARY */}
           {activeTab === 'chords' && (
-            <div className="w-full h-[80vh] flex flex-col">
+            <div className="w-full h-[calc(100dvh-13.5rem-var(--admob-banner-height,0px))] min-h-[420px] flex flex-col">
               <ChordLibraryModal
                 isOpen={true}
                 isEmbedded={true}
@@ -1014,7 +1029,13 @@ export const App: React.FC = () => {
       <MusicianGuide />
 
       {/* Persistent Bottom Glass Dock Navigation with iOS Home-Indicator Safe-Area Inset */}
-      <nav className="fixed bottom-0 left-0 right-0 z-50 border-t border-white/[0.08] bg-[#0A0D15]/95 backdrop-blur-2xl px-2 sm:px-4 pt-2 pb-[max(10px,env(safe-area-inset-bottom,0px))]">
+      <nav 
+        className="fixed bottom-0 left-0 right-0 z-50 border-t border-white/[0.08] bg-[#0A0D15]/95 backdrop-blur-2xl px-2 sm:px-4 pt-2 pb-[max(10px,env(safe-area-inset-bottom,0px))]"
+        style={{
+          bottom: 'var(--admob-banner-height, 0px)',
+          transition: 'bottom 0.25s cubic-bezier(0.16, 1, 0.3, 1)'
+        }}
+      >
         <div className="max-w-md mx-auto grid grid-cols-5 gap-1 sm:gap-2">
           {/* 1. Tuner */}
           <button

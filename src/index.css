@@ -22,6 +22,7 @@
 
 /* Zostel Brand Orange Accents */
 :root {
+  --admob-banner-height: 0px;
   --brand-orange: #f15a24;
   --brand-orange-hover: #d94816;
   --brand-orange-light: #ff7a45;

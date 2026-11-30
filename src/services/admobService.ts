@@ -8,6 +8,20 @@ export const ADMOB_BOTTOM_BANNER_ID = 'ca-app-pub-1302813574487271/1054674638';
 let isAdMobInitialized = false;
 let isBannerVisible = false;
 
+// Safe banner height in CSS pixels for standard Android mobile banner (50dp)
+export const BANNER_HEIGHT_PX = 50;
+
+function setBannerHeightCss(heightPx: number) {
+  try {
+    document.documentElement.style.setProperty('--admob-banner-height', `${heightPx}px`);
+    if (heightPx > 0) {
+      document.body.classList.add('has-admob-banner');
+    } else {
+      document.body.classList.remove('has-admob-banner');
+    }
+  } catch {}
+}
+
 /**
  * Initialize Google AdMob on native Android
  */
@@ -30,11 +44,13 @@ export async function initAdMob(): Promise<void> {
     AdMob.addListener(BannerAdPluginEvents.Loaded, () => {
       console.log('[AdMob] Banner loaded successfully');
       isBannerVisible = true;
+      setBannerHeightCss(BANNER_HEIGHT_PX);
     });
 
     AdMob.addListener(BannerAdPluginEvents.FailedToLoad, (err) => {
       console.warn('[AdMob] Banner failed to load:', err);
       isBannerVisible = false;
+      setBannerHeightCss(0);
     });
 
     // Automatically display the bottom banner on native startup
@@ -51,6 +67,9 @@ export async function showBottomBanner(): Promise<void> {
   if (!Capacitor.isNativePlatform()) return;
 
   try {
+    // Proactively elevate the navigation dock before the native view draws
+    setBannerHeightCss(BANNER_HEIGHT_PX);
+
     const options: BannerAdOptions = {
       adId: ADMOB_BOTTOM_BANNER_ID,
       adSize: BannerAdSize.BANNER,
@@ -68,7 +87,7 @@ export async function showBottomBanner(): Promise<void> {
 }
 
 /**
- * Hide bottom banner (e.g. during full-screen modal practice)
+ * Hide bottom banner (e.g. during full-screen chord sheet playing or practice)
  */
 export async function hideBottomBanner(): Promise<void> {
   if (!Capacitor.isNativePlatform() || !isBannerVisible) return;
@@ -76,6 +95,7 @@ export async function hideBottomBanner(): Promise<void> {
   try {
     await AdMob.hideBanner();
     isBannerVisible = false;
+    setBannerHeightCss(0);
   } catch (err) {
     console.warn('[AdMob] Hide banner warning:', err);
   }
@@ -90,6 +110,7 @@ export async function resumeBottomBanner(): Promise<void> {
   try {
     await AdMob.resumeBanner();
     isBannerVisible = true;
+    setBannerHeightCss(BANNER_HEIGHT_PX);
   } catch {
     // If not yet shown, request show
     await showBottomBanner();
