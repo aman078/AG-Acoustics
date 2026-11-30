@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useMemo } from 'react';
 import {
   Mic,
   MicOff,
@@ -20,7 +20,9 @@ import {
   Ban,
   Target,
   Eye,
-  EyeOff
+  EyeOff,
+  Search,
+  X
 } from 'lucide-react';
 import {
   RAGAS_DATABASE,
@@ -49,6 +51,8 @@ import {
   analyzeMoodAndMatchRaag,
   getCurrentTimeContext,
   getRagasForCurrentTime,
+  searchRagas,
+  findRagaByQuery,
   RasaAnalysisResult
 } from '../services/rasaAI';
 
@@ -67,9 +71,19 @@ const STRINGS_OPEN = [
 
 const ALL_CURATED_MOODS = [
   {
+    label: '✨ Enchanting Janasammohini',
+    sentence: 'I want Raag Janasammohini, feeling enchantingly sweet and peaceful tonight.',
+    keywords: 'jan mohini janasammohini sweet enchanting romantic peaceful'
+  },
+  {
     label: '🧘 Peaceful Sunset',
     sentence: 'Feeling peaceful and serene, unwinding after a long day and taking in the sunset.',
     keywords: 'peaceful evening sunset unwind grateful serene calm'
+  },
+  {
+    label: '🎻 Soulful Shivaranjani',
+    sentence: 'I want Raag Shivaranjani, touching deep soulful yearning and tender melancholy.',
+    keywords: 'shivaranjani soulful yearning tearful heartbreak melancholy'
   },
   {
     label: '🌧️ Heavy & Exhausted',
@@ -141,6 +155,24 @@ export const RasaView: React.FC<RasaViewProps> = () => {
   const [isRecordingVoice, setIsRecordingVoice] = useState<boolean>(false);
   const [showAllMoods, setShowAllMoods] = useState<boolean>(false);
   const [isMoodExplorerOpen, setIsMoodExplorerOpen] = useState<boolean>(false);
+  const [ragaSearchQuery, setRagaSearchQuery] = useState<string>('');
+  const [showAllRagas, setShowAllRagas] = useState<boolean>(false);
+
+  // Filtered ragas from search query
+  const searchedRagas = useMemo(() => {
+    return searchRagas(ragaSearchQuery);
+  }, [ragaSearchQuery]);
+
+  // List of ragas to display in chips row (searched, all, or current hour)
+  const displayedRagas = useMemo(() => {
+    if (ragaSearchQuery.trim()) {
+      return searchedRagas;
+    }
+    if (showAllRagas) {
+      return RAGAS_DATABASE;
+    }
+    return timeMatchedRagas;
+  }, [ragaSearchQuery, searchedRagas, showAllRagas, timeMatchedRagas]);
 
   const [analysis, setAnalysis] = useState<RasaAnalysisResult>(() => ({
     primaryRaga: defaultRaga,
@@ -537,36 +569,77 @@ export const RasaView: React.FC<RasaViewProps> = () => {
         </div>
       </div>
 
-      {/* 3. RAGAS FOR THIS HOUR (Direct 1-Tap Selection to Skip Story Step) */}
-      <div className="w-full p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] shadow-xs flex flex-col space-y-2">
+      {/* 3. RAAG EXPLORER & SEARCH (Direct 1-Tap Selection & Search) */}
+      <div className="w-full p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] shadow-xs flex flex-col space-y-2.5">
+        {/* Instant Search Bar */}
+        <div className="relative w-full">
+          <Search className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <input
+            type="text"
+            value={ragaSearchQuery}
+            onChange={(e) => setRagaSearchQuery(e.target.value)}
+            placeholder="Search any raag (e.g. Jan Mohini, Yaman, Bhairav, Shivaranjani)..."
+            className="w-full pl-10 pr-9 py-2 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-200 dark:border-white/[0.08] text-xs font-mono text-slate-900 dark:text-white placeholder-slate-400 focus:outline-none focus:border-[#f15a24] shadow-inner transition"
+          />
+          {ragaSearchQuery && (
+            <button
+              onClick={() => setRagaSearchQuery('')}
+              className="p-1 rounded-full text-slate-400 hover:text-slate-700 dark:hover:text-white absolute right-2.5 top-1/2 -translate-y-1/2 transition cursor-pointer"
+            >
+              <X className="w-3.5 h-3.5" />
+            </button>
+          )}
+        </div>
+
+        {/* Section Header with All Ragas Toggle */}
         <div className="flex items-center justify-between">
           <span className="text-[11px] font-mono font-bold uppercase text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
             <Sparkles className="w-3.5 h-3.5 text-[#f15a24]" />
-            <span>RAAGS FOR THIS HOUR ({timeContext.label.split('&')[0]}):</span>
+            <span>
+              {ragaSearchQuery.trim()
+                ? `SEARCH RESULTS (${displayedRagas.length} FOUND):`
+                : showAllRagas
+                ? 'ALL 12 CLASSICAL RAAGS:'
+                : `RAAGS FOR THIS HOUR (${timeContext.label.split('&')[0]}):`}
+            </span>
           </span>
-          <span className="text-[10px] font-mono text-slate-400">Tap to play directly</span>
+          {!ragaSearchQuery && (
+            <button
+              onClick={() => setShowAllRagas(!showAllRagas)}
+              className="text-[10px] font-mono font-bold text-[#f15a24] hover:underline cursor-pointer flex items-center gap-1"
+            >
+              {showAllRagas ? 'Show Current Hour' : 'Browse All 12 Ragas'}
+            </button>
+          )}
         </div>
 
-        <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
-          {timeMatchedRagas.map((raga) => {
-            const isSelected = currentRaga.id === raga.id;
-            return (
-              <button
-                key={raga.id}
-                onClick={() => handleSelectRaagDirectly(raga)}
-                className={`px-3 py-2 rounded-xl text-xs font-mono font-bold transition flex items-center gap-2 cursor-pointer shrink-0 border ${
-                  isSelected
-                    ? 'bg-[#f15a24] text-white border-[#f15a24] shadow-md font-extrabold'
-                    : 'bg-slate-100 dark:bg-white/[0.05] border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:border-slate-300'
-                }`}
-              >
-                <span>{raga.name}</span>
-                <span className="text-[10px] opacity-80 font-serif">({raga.hindiName})</span>
-                {isSelected && <Check className="w-3 h-3 text-white" />}
-              </button>
-            );
-          })}
-        </div>
+        {/* Raga Chips Row */}
+        {displayedRagas.length === 0 ? (
+          <div className="py-3 text-center text-xs font-mono text-slate-400">
+            No raag found matching "{ragaSearchQuery}". Try "Jan Mohini", "Yaman", "Bhairav", or "Shivaranjani".
+          </div>
+        ) : (
+          <div className="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-none">
+            {displayedRagas.map((raga) => {
+              const isSelected = currentRaga.id === raga.id;
+              return (
+                <button
+                  key={raga.id}
+                  onClick={() => handleSelectRaagDirectly(raga)}
+                  className={`px-3 py-2 rounded-xl text-xs font-mono font-bold transition flex items-center gap-2 cursor-pointer shrink-0 border ${
+                    isSelected
+                      ? 'bg-[#f15a24] text-white border-[#f15a24] shadow-md font-extrabold'
+                      : 'bg-slate-100 dark:bg-white/[0.05] border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:border-slate-300'
+                  }`}
+                >
+                  <span>{raga.name}</span>
+                  <span className="text-[10px] opacity-80 font-serif">({raga.hindiName})</span>
+                  {isSelected && <Check className="w-3 h-3 text-white" />}
+                </button>
+              );
+            })}
+          </div>
+        )}
       </div>
 
       {/* 4. Collapsible Mood & Raag Explorer Accordion */}
@@ -611,7 +684,13 @@ export const RasaView: React.FC<RasaViewProps> = () => {
           <textarea
             value={userStory}
             onChange={(e) => setUserStory(e.target.value)}
-            placeholder="Tell us what happened today or how you feel... Speak freely as much as you want. When you're finished, tap 'Find My Raag' below."
+            onKeyDown={(e) => {
+              if (e.key === 'Enter' && !e.shiftKey) {
+                e.preventDefault();
+                handleAnalyzeStory();
+              }
+            }}
+            placeholder="Tell us how you feel (e.g. 'peaceful', 'exhausted') OR type a raag directly (e.g. 'I want Rag Jan Mohini', 'Raag Bhairav')... Tap 'Find My Raag' below."
             rows={3}
             className="w-full p-3.5 pr-14 rounded-2xl bg-slate-50 dark:bg-slate-950/80 border border-slate-200 dark:border-white/[0.08] text-xs sm:text-sm text-slate-800 dark:text-slate-200 placeholder-slate-400 focus:outline-none focus:border-[#f15a24] transition resize-none leading-relaxed"
           />

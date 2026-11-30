@@ -143,6 +143,94 @@ export function getCurrentTimeContext(): { hour: number; label: string; period: 
 }
 
 /**
+ * Map of phonetic aliases and variations to exact Raag IDs
+ */
+export const RAGA_NAME_ALIASES: Record<string, string[]> = {
+  janasammohini: ['janasammohini', 'jan sammohini', 'jan mohini', 'janmohini', 'janasamohini', 'jan samohini', 'mohini', 'sammohini'],
+  bhairav: ['bhairav', 'raag bhairav', 'rag bhairav', 'bhairo', 'ahil bhairav'],
+  shivaranjani: ['shivaranjani', 'shivranjani', 'shivarangini', 'shiv ranjani', 'shivranjini'],
+  bageshri: ['bageshri', 'bageshree', 'bagesree', 'bagesri', 'raag bageshri'],
+  yaman: ['yaman', 'kalyan', 'yaman kalyan', 'aimon', 'yeman'],
+  bhairavi: ['bhairavi', 'mishra bhairavi', 'bhairvee', 'bheravi'],
+  darbari: ['darbari', 'darbari kanada', 'durbari', 'darbari kannada'],
+  kafi: ['kafi', 'raag kafi', 'kaafi'],
+  bhopali: ['bhopali', 'bhupali', 'bhoop', 'bhoopali', 'bhupal'],
+  malkauns: ['malkauns', 'malkosh', 'malkaus', 'malkosh'],
+  khamaj: ['khamaj', 'khamaaj', 'kamach'],
+  bilawal: ['bilawal', 'alhaiya bilawal', 'bilaawal', 'bilaval'],
+};
+
+/**
+ * Detect if text explicitly asks for a particular Raag (e.g. "I want Rag Jan Mohini", "play yaman")
+ */
+export function findRagaByQuery(rawQuery: string): Raga | null {
+  const clean = rawQuery.toLowerCase().trim();
+  if (!clean) return null;
+
+  // 1. Remove conversational filler phrases: "i want", "play", "show me", "can you give me", "tune to"
+  const stripped = clean
+    .replace(/\b(i want|please show|play|search|tune to|give me|find|can i have|show me|look for)\b/gi, '')
+    .trim();
+
+  // 2. Check alias map with word boundaries or substring match
+  for (const [raagId, aliases] of Object.entries(RAGA_NAME_ALIASES)) {
+    for (const alias of aliases) {
+      const aliasRegex = new RegExp(`(^|\\b|राग|raag|rag|raga\\s*)${alias}(\\b|$)`, 'i');
+      if (aliasRegex.test(clean) || aliasRegex.test(stripped) || clean.includes(alias)) {
+        const found = RAGAS_DATABASE.find((r) => r.id === raagId);
+        if (found) return found;
+      }
+    }
+  }
+
+  // 3. Check direct names and hindi names in RAGAS_DATABASE
+  for (const raga of RAGAS_DATABASE) {
+    const nameLower = raga.name.toLowerCase();
+    const cleanRagaName = nameLower.replace(/^raag\s+/i, '').trim();
+    if (
+      clean.includes(cleanRagaName) ||
+      stripped.includes(cleanRagaName) ||
+      clean.includes(raga.id) ||
+      (raga.hindiName && clean.includes(raga.hindiName))
+    ) {
+      return raga;
+    }
+  }
+
+  return null;
+}
+
+/**
+ * Filter and rank Ragas from the database matching an instant search query
+ */
+export function searchRagas(query: string): Raga[] {
+  const clean = query.toLowerCase().trim();
+  if (!clean) return RAGAS_DATABASE;
+
+  const stripped = clean.replace(/\b(raag|rag|raga)\b/gi, '').trim();
+
+  return RAGAS_DATABASE.filter((r) => {
+    // 1. Check ID and English/Hindi Name
+    if (r.id.toLowerCase().includes(clean) || r.id.toLowerCase().includes(stripped)) return true;
+    if (r.name.toLowerCase().includes(clean) || r.name.toLowerCase().includes(stripped)) return true;
+    if (r.hindiName && r.hindiName.includes(clean)) return true;
+
+    // 2. Check Aliases
+    const aliases = RAGA_NAME_ALIASES[r.id] || [];
+    if (aliases.some((a) => a.includes(clean) || a.includes(stripped) || clean.includes(a))) return true;
+
+    // 3. Check Thaat and Rasa
+    if (r.thaat && r.thaat.toLowerCase().includes(stripped)) return true;
+    if (r.rasa && r.rasa.toLowerCase().includes(stripped)) return true;
+
+    // 4. Check Mood Keywords
+    if (r.moodKeywords && r.moodKeywords.some((k) => k.toLowerCase().includes(stripped))) return true;
+
+    return false;
+  });
+}
+
+/**
  * Get curated Raags matching the current exact local hour (Prahar)
  */
 export function getRagasForCurrentTime(hour: number = new Date().getHours()): Raga[] {
@@ -159,9 +247,9 @@ export function getRagasForCurrentTime(hour: number = new Date().getHours()): Ra
 
   // Fallback if between edge hours: return relevant daylight or nocturnal raags
   if (hour >= 6 && hour < 18) {
-    return RAGAS_DATABASE.filter((r) => ['bilawal', 'bhopali', 'bhairavi'].includes(r.id));
+    return RAGAS_DATABASE.filter((r) => ['bilawal', 'bhopali', 'bhairavi', 'bhairav'].includes(r.id));
   } else {
-    return RAGAS_DATABASE.filter((r) => ['yaman', 'darbari', 'khamaj', 'kafi'].includes(r.id));
+    return RAGAS_DATABASE.filter((r) => ['yaman', 'janasammohini', 'darbari', 'khamaj', 'kafi', 'bageshri', 'shivaranjani'].includes(r.id));
   }
 }
 
@@ -173,12 +261,28 @@ export function analyzeMoodAndMatchRaag(storyText: string): RasaAnalysisResult {
   const timeContext = getCurrentTimeContext();
   const currentHour = timeContext.hour;
 
+  // 1. DIRECT RAGA INTENT MATCH (e.g. "I want Rag Jan Mohini", "play yaman", "search bhairav")
+  const directRaga = findRagaByQuery(storyText);
+  if (directRaga) {
+    const otherRagas = RAGAS_DATABASE.filter((r) => r.id !== directRaga.id);
+    return {
+      primaryRaga: directRaga,
+      secondaryRaga: otherRagas[0] || directRaga,
+      suggestedRagas: [directRaga, otherRagas[0], otherRagas[1]].filter(Boolean),
+      detectedEmotion: `Raag Found: ${directRaga.name}`,
+      detectedKeywords: [directRaga.name, 'Direct Raga Request'],
+      empatheticReflection: `Found ${directRaga.name} (${directRaga.hindiName}). ${directRaga.summary}`,
+      timeContext: `${timeContext.label} (${timeContext.period})`,
+      userPromptPreview: storyText.length > 80 ? storyText.slice(0, 80) + '...' : storyText
+    };
+  }
+
   // Emotional keyword scoring maps
   const scores: Record<string, number> = {};
   RAGAS_DATABASE.forEach((r) => {
     scores[r.id] = 0;
 
-    // 1. Time of day affinity (+3 points if matches current natural hours)
+    // 1. Time of day affinity (+3.5 points if matches current natural hours)
     const [startH, endH] = r.idealHours;
     if (startH <= endH) {
       if (currentHour >= startH && currentHour <= endH) scores[r.id] += 3.5;
@@ -194,10 +298,22 @@ export function analyzeMoodAndMatchRaag(storyText: string): RasaAnalysisResult {
       'peace', 'peaceful', 'calm', 'serene', 'sunset', 'evening', 'love', 'grateful',
       'romantic', 'relax', 'relaxed', 'unwind', 'soothing', 'gentle', 'blessed', 'happy', 'sweet'
     ],
+    janasammohini: [
+      'jan mohini', 'janasammohini', 'jan sammohini', 'sweet', 'charming', 'enchanting', 'romantic', 'graceful', 'intoxicating', 'warmth', 'delight'
+    ],
     bhairavi: [
       'sad', 'sadness', 'crying', 'cry', 'tears', 'alone', 'lonely', 'breakup', 'heartbreak',
       'hurt', 'pain', 'exhausted', 'tired', 'drained', 'letting go', 'miss', 'missing', 'longing',
       'nostalgic', 'solace', 'bittersweet', 'melancholy', 'lost', 'burnout', 'traffic', 'stress'
+    ],
+    bhairav: [
+      'bhairav', 'prayer', 'sacred', 'spiritual', 'majestic', 'meditative', 'dawn', 'holy', 'contemplative', 'sunrise'
+    ],
+    shivaranjani: [
+      'shivaranjani', 'shivranjani', 'yearning', 'grief', 'tearful', 'crying', 'weeping', 'heartbroken', 'pathos', 'longing', 'tragedy'
+    ],
+    bageshri: [
+      'bageshri', 'bageshree', 'waiting', 'anticipation', 'beloved', 'intimate', 'tender', 'whisper', 'delicate', 'romance'
     ],
     darbari: [
       'midnight', 'insomnia', 'cant sleep', 'dark', 'heavy', 'existential', 'deep', 'overwhelmed',
@@ -251,6 +367,14 @@ export function analyzeMoodAndMatchRaag(storyText: string): RasaAnalysisResult {
   let reflection = '';
   if (primaryRaga.id === 'bhairavi') {
     reflection = 'We sense the weight you’ve been carrying today. Bhairavi is your sanctuary tonight—let its gentle minor notes wrap around your tiredness and bring you solace.';
+  } else if (primaryRaga.id === 'janasammohini') {
+    reflection = 'You are seeking enchanting sweetness and romantic warmth. Janasammohini weaves an intoxicating, gentle melody that bathes the soul in calm delight.';
+  } else if (primaryRaga.id === 'bhairav') {
+    reflection = 'You are seeking sacred grounding and deep meditation. Bhairav channels the sovereign dawn stillness that awakens consciousness.';
+  } else if (primaryRaga.id === 'shivaranjani') {
+    reflection = 'There is a deep, poignant longing in your heart. Shivaranjani touches the tender tears of separation and transforms pathos into haunting beauty.';
+  } else if (primaryRaga.id === 'bageshri') {
+    reflection = 'You are in a space of tender romantic anticipation. Bageshri embodies the delicate poetry of midnight longing and waiting for the beloved.';
   } else if (primaryRaga.id === 'yaman') {
     reflection = 'You’re seeking peace and emotional warmth. Yaman is the classic evening sunset melody, designed to slow your heartbeat and fill the room with serene gratitude.';
   } else if (primaryRaga.id === 'darbari') {

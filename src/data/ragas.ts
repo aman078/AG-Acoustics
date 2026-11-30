@@ -772,6 +772,361 @@ export const RAGAS_DATABASE: Raga[] = [
       offsets: [0, 4, 7, 9],
       rule: 'Land phrases on Dha (6th), Ga (3rd), or Sa (Root).'
     }
+  },
+  {
+    id: 'janasammohini',
+    name: 'Raag Janasammohini (Jan Mohini)',
+    hindiName: 'राग जनसंमोहिनी',
+    prahar: '2nd Prahar of Night (Dvitiya Prahara)',
+    timeOfDay: 'Late Evening & Night (9:00 PM – 12:00 AM)',
+    idealHours: [21, 24],
+    rasa: 'Shringara (Romantic Devotion) & Shanta (Peaceful Sweetness)',
+    moodKeywords: ['jan mohini', 'janasammohini', 'jan sammohini', 'janmohini', 'rag jan mohini', 'raag jan mohini', 'sweet', 'romantic', 'charming', 'enchanting', 'peaceful', 'night', 'graceful', 'soothing', 'devotion', 'calm', 'serenity'],
+    summary: 'An enchanting, intensely sweet night raag. Blends the joyful lift of Kalyan with the open warmth of Khamaj, omitting Madhyam.',
+    poeticReflection: 'When the night deepens, Janasammohini weaves an intoxicating, gentle sweetness—like moonlight glistening on calm water.',
+    westernAnchor: 'C Major',
+    baseRootKey: 'C',
+    westernScaleName: 'Mixolydian Pentatonic (Major without 4th, with ♭7)',
+    theSimpleTwist: 'Play a standard Major scale, but omit the 4th note (F) entirely, and flatten the 7th note (use B♭ instead of B).',
+    ascendingRule: 'S R G P D n Ṡ (Hexatonic ascent omitting Ma)',
+    descendingRule: 'Ṡ n D P G R S (Descending cascade without Ma)',
+    ascendingIntervals: [0, 2, 4, 7, 9, 10, 12],
+    descendingIntervals: [12, 10, 9, 7, 4, 2, 0],
+    ascendingRoman: 'I → II → III → V → VI → ♭VII → I',
+    descendingRoman: 'I → ♭VII → VI → V → III → II → I',
+    scaleRoman: ['I', 'II', 'III', 'V', 'VI', '♭VII'],
+    soulNote: {
+      note: 'E',
+      swara: 'Ga (Gandhar)',
+      description: 'Ga is the radiant emotional heart of Janasammohini. Lingering on Ga imparts an unmistakable romantic sweetness.'
+    },
+    soulNoteOffset: 4,
+    tanpuraTuning: 'Pa',
+    scaleIntervals: ['1', '2', '3', '5', '6', 'b7'],
+    scaleIntervalOffsets: [0, 2, 4, 7, 9, 10],
+    scaleNotesAtC: ['C', 'D', 'E', 'G', 'A', 'Bb'],
+    fretboardPositionsAtC: [
+      { string: 5, fret: 3, note: 'C', isRoot: true },
+      { string: 5, fret: 5, note: 'D' },
+      { string: 4, fret: 2, note: 'E', isSoulNote: true },
+      { string: 4, fret: 5, note: 'G' },
+      { string: 3, fret: 2, note: 'A' },
+      { string: 3, fret: 3, note: 'Bb' },
+      { string: 3, fret: 5, note: 'C', isRoot: true },
+      { string: 2, fret: 3, note: 'D' },
+      { string: 2, fret: 5, note: 'E', isSoulNote: true },
+      { string: 1, fret: 3, note: 'G' },
+      { string: 1, fret: 5, note: 'A' },
+      { string: 1, fret: 6, note: 'Bb' },
+    ],
+    signatureRiff: {
+      title: 'Enchanting Moonlight Glide',
+      tabDisplay: [
+        'e|-------------------------|',
+        'B|-------1--3/5--3---------|',
+        'G|---0h2------------2--0---|',
+        'D|-------------------------|',
+        'A|-------------------------|',
+        'E|-------------------------|'
+      ],
+      notes: ['G3', 'A3', 'C4', 'E4', 'D4', 'A3', 'G3'],
+      frequenciesAtC: [196.00, 220.00, 261.63, 329.63, 293.66, 220.00, 196.00],
+      durations: [0.4, 0.4, 0.5, 0.8, 0.4, 0.4, 0.9],
+      guitarTip: 'Glide smoothly from Re (D) up to Ga (E). Emphasize the wide leap over the omitted 4th note to highlight Janasammohini’s distinct fragrance.'
+    },
+    thaat: 'Kalyan / Khamaj',
+    thaatMode: 'Hexatonic Mixolydian (1-2-3-5-6-♭7)',
+    jati: 'Shadav - Shadav (6 Notes Ascending & Descending)',
+    jatiSummary: '6-note framework omitting Madhyam (Ma) with Komal Nishad (♭7)',
+    vadi: {
+      swara: 'Ga (Gandhar)',
+      roman: 'III',
+      offset: 4,
+      role: 'King Note — Emotional center evoking sweet romantic devotion'
+    },
+    samvadi: {
+      swara: 'Dha (Dhaivat)',
+      roman: 'VI',
+      offset: 9,
+      role: 'Consort Note — Expansive upper resolution'
+    },
+    varjit: {
+      swaras: ['Ma (Madhyam / 4th)'],
+      offsets: [5],
+      scope: 'Always Forbidden',
+      rule: 'Strictly avoid Madhyam (F); omitting Ma is the defining signature of Janasammohini.'
+    },
+    nyas: {
+      swaras: ['Ga', 'Pa', 'Sa'],
+      offsets: [4, 7, 0],
+      rule: 'Linger and conclude phrases on Ga (3rd) and Pa (5th).'
+    }
+  },
+  {
+    id: 'bhairav',
+    name: 'Raag Bhairav',
+    hindiName: 'राग भैरव',
+    prahar: '1st Prahar of Day / Dawn (Prathama Prahara)',
+    timeOfDay: 'Dawn & Sunrise (4:00 AM – 7:00 AM)',
+    idealHours: [4, 7],
+    rasa: 'Shanta (Deep Serenity), Bhakti (Sacred Devotion) & Majesty',
+    moodKeywords: ['bhairav', 'raag bhairav', 'rag bhairav', 'dawn', 'morning', 'sunrise', 'devotion', 'spiritual', 'prayer', 'sacred', 'meditative', 'majestic', 'calm', 'peace'],
+    summary: 'The grand primordial morning raag. Awaken consciousness with deep contemplative dignity and solemn peace.',
+    poeticReflection: 'In the stillness before the sun rises, Bhairav calls forth a sacred, meditative presence that clears all worldly noise.',
+    westernAnchor: 'C Major',
+    baseRootKey: 'C',
+    westernScaleName: 'Double Harmonic Major (Major with ♭2 and ♭6)',
+    theSimpleTwist: 'Play a Major scale, but flatten both the 2nd (D♭) and 6th (A♭) notes, letting them vibrate slowly.',
+    ascendingRule: 'S r G M P d N Ṡ (Full 7-note ascent with Komal Re & Komal Dha)',
+    descendingRule: 'Ṡ N d P M G r S (Descending cascade with vibrating Komal Dha & Re)',
+    ascendingIntervals: [0, 1, 4, 5, 7, 8, 11, 12],
+    descendingIntervals: [12, 11, 8, 7, 5, 4, 1, 0],
+    ascendingRoman: 'I → ♭II → III → IV → V → ♭VI → VII → I',
+    descendingRoman: 'I → VII → ♭VI → V → IV → III → ♭II → I',
+    scaleRoman: ['I', '♭II', 'III', 'IV', 'V', '♭VI', 'VII'],
+    soulNote: {
+      note: 'Ab',
+      swara: 'Dha (Komal Dhaivat)',
+      description: 'Komal Dhaivat (♭6) is oscillated with a slow, sacred microtonal wave (andolan) that defines Bhairav.'
+    },
+    soulNoteOffset: 8,
+    tanpuraTuning: 'Pa',
+    scaleIntervals: ['1', 'b2', '3', '4', '5', 'b6', '7'],
+    scaleIntervalOffsets: [0, 1, 4, 5, 7, 8, 11],
+    scaleNotesAtC: ['C', 'Db', 'E', 'F', 'G', 'Ab', 'B'],
+    fretboardPositionsAtC: [
+      { string: 5, fret: 3, note: 'C', isRoot: true },
+      { string: 5, fret: 4, note: 'Db' },
+      { string: 4, fret: 2, note: 'E' },
+      { string: 4, fret: 3, note: 'F' },
+      { string: 4, fret: 5, note: 'G' },
+      { string: 3, fret: 1, note: 'Ab', isSoulNote: true },
+      { string: 3, fret: 4, note: 'B' },
+      { string: 3, fret: 5, note: 'C', isRoot: true },
+      { string: 2, fret: 2, note: 'Db' },
+      { string: 2, fret: 5, note: 'E' },
+      { string: 1, fret: 1, note: 'F' },
+      { string: 1, fret: 3, note: 'G' },
+      { string: 1, fret: 4, note: 'Ab', isSoulNote: true },
+    ],
+    signatureRiff: {
+      title: 'Dawn of Sacred Stillness',
+      tabDisplay: [
+        'e|-------------------------|',
+        'B|-------1--2~--1----------|',
+        'G|---0h1-----------1~--0---|',
+        'D|-------------------------|',
+        'A|-------------------------|',
+        'E|-------------------------|'
+      ],
+      notes: ['C4', 'Db4', 'E4', 'F4', 'Db4', 'C4'],
+      frequenciesAtC: [261.63, 277.18, 329.63, 349.23, 277.18, 261.63],
+      durations: [0.5, 0.8, 0.4, 0.5, 0.8, 1.2],
+      guitarTip: 'Use a slow, wide vibrato on Komal Re (D♭) and Komal Dha (A♭) without rushing.'
+    },
+    thaat: 'Bhairav',
+    thaatMode: 'Double Harmonic Major (1-♭2-3-4-5-♭6-7)',
+    jati: 'Sampurna - Sampurna (7 Notes Ascending & Descending)',
+    jatiSummary: 'Full 7-note classical dawn framework with oscillating Komal Re and Dha',
+    vadi: {
+      swara: 'Dha (Komal Dhaivat)',
+      roman: '♭VI',
+      offset: 8,
+      role: 'King Note — Slow, deep oscillating wave (andolan)'
+    },
+    samvadi: {
+      swara: 'Re (Komal Rishabh)',
+      roman: '♭II',
+      offset: 1,
+      role: 'Consort Note — Delicate vibrato-laden resolve to Sa'
+    },
+    varjit: {
+      swaras: ['None (Sampurna)'],
+      offsets: [],
+      scope: 'None (All 7 Notes)',
+      rule: 'All seven notes are utilized; the key is the slow, oscillating delivery of Re and Dha.'
+    },
+    nyas: {
+      swaras: ['Sa', 'Re', 'Pa', 'Dha'],
+      offsets: [0, 1, 7, 8],
+      rule: 'Rest and hold on Komal Re (♭2) and Komal Dha (♭6) with gentle oscillation.'
+    }
+  },
+  {
+    id: 'shivaranjani',
+    name: 'Raag Shivaranjani',
+    hindiName: 'राग शिवरंजनी',
+    prahar: '3rd Prahar of Night (Tritiya Prahara)',
+    timeOfDay: 'Midnight & Deep Night (11:00 PM – 2:00 AM)',
+    idealHours: [23, 2],
+    rasa: 'Karuna (Soulful Pathos, Deep Yearning) & Heartfelt Beauty',
+    moodKeywords: ['shivaranjani', 'shivranjani', 'rag shivranjani', 'raag shivaranjani', 'melancholy', 'sad', 'yearning', 'soulful', 'heartbreak', 'emotional', 'pathos', 'tearful', 'crying', 'nostalgia', 'deep', 'grief'],
+    summary: 'The ultimate song of poignant longing. Five notes that pierce the heart with poetic tenderness and soulful tears.',
+    poeticReflection: 'When you are missing someone deeply in the quiet of midnight, Shivaranjani gives voice to the unspoken ache in your heart.',
+    westernAnchor: 'C Major',
+    baseRootKey: 'C',
+    westernScaleName: 'Pentatonic with Minor 3rd (1-2-♭3-5-6)',
+    theSimpleTwist: 'Play the Major Pentatonic scale, but flatten the 3rd note (use E♭ instead of E) to unlock deep emotional pathos.',
+    ascendingRule: 'S R g P D Ṡ (Omit 4th & 7th notes completely)',
+    descendingRule: 'Ṡ D P g R S (5-note descending cascade with weeping Komal Ga)',
+    ascendingIntervals: [0, 2, 3, 7, 9, 12],
+    descendingIntervals: [12, 9, 7, 3, 2, 0],
+    ascendingRoman: 'I → II → ♭III → V → VI → I',
+    descendingRoman: 'I → VI → V → ♭III → II → I',
+    scaleRoman: ['I', 'II', '♭III', 'V', 'VI'],
+    soulNote: {
+      note: 'Eb',
+      swara: 'Ga (Komal Gandhar)',
+      description: 'Komal Ga (♭3) carries the entire emotional weight of Shivaranjani. Touch it with a tender weeping bend from Re.'
+    },
+    soulNoteOffset: 3,
+    tanpuraTuning: 'Pa',
+    scaleIntervals: ['1', '2', 'b3', '5', '6'],
+    scaleIntervalOffsets: [0, 2, 3, 7, 9],
+    scaleNotesAtC: ['C', 'D', 'Eb', 'G', 'A'],
+    fretboardPositionsAtC: [
+      { string: 5, fret: 3, note: 'C', isRoot: true },
+      { string: 5, fret: 5, note: 'D' },
+      { string: 4, fret: 1, note: 'Eb', isSoulNote: true },
+      { string: 4, fret: 5, note: 'G' },
+      { string: 3, fret: 2, note: 'A' },
+      { string: 3, fret: 5, note: 'C', isRoot: true },
+      { string: 2, fret: 3, note: 'D' },
+      { string: 2, fret: 4, note: 'Eb', isSoulNote: true },
+      { string: 1, fret: 3, note: 'G' },
+      { string: 1, fret: 5, note: 'A' },
+    ],
+    signatureRiff: {
+      title: 'Tears of Midnight Longing',
+      tabDisplay: [
+        'e|-------------------------|',
+        'B|-------1--3/4\\3----------|',
+        'G|---0h2----------2--0-----|',
+        'D|-------------------------|',
+        'A|-------------------------|',
+        'E|-------------------------|'
+      ],
+      notes: ['G3', 'A3', 'C4', 'Eb4', 'D4', 'A3', 'G3'],
+      frequenciesAtC: [196.00, 220.00, 261.63, 311.13, 293.66, 220.00, 196.00],
+      durations: [0.4, 0.4, 0.5, 0.8, 0.4, 0.5, 1.0],
+      guitarTip: 'Slide from Re (D) up to Komal Ga (E♭) and slowly release back to Re for an authentic vocal cry.'
+    },
+    thaat: 'Kafi',
+    thaatMode: 'Audav Pentatonic (1-2-♭3-5-6)',
+    jati: 'Audav - Audav (5 Notes Ascending & Descending)',
+    jatiSummary: 'Strictly 5-note pentatonic omitting both Madhyam (4) and Nishad (7)',
+    vadi: {
+      swara: 'Pa (Pancham)',
+      roman: 'V',
+      offset: 7,
+      role: 'King Note — Solid anchor of stability in the storm of emotion'
+    },
+    samvadi: {
+      swara: 'Sa (Shadja)',
+      roman: 'I',
+      offset: 0,
+      role: 'Consort Note — Grounding home tonic'
+    },
+    varjit: {
+      swaras: ['Ma (4th)', 'Ni (7th)'],
+      offsets: [5, 11],
+      scope: 'Always Forbidden',
+      rule: 'Never play Madhyam (4) or Nishad (7); keeping the scale purely to 5 notes creates its poignant yearning.'
+    },
+    nyas: {
+      swaras: ['Ga (komal)', 'Pa', 'Sa'],
+      offsets: [3, 7, 0],
+      rule: 'Pause gently on Komal Ga (♭3) to let the pathos resonate.'
+    }
+  },
+  {
+    id: 'bageshri',
+    name: 'Raag Bageshri',
+    hindiName: 'राग बागेश्री',
+    prahar: '2nd Prahar of Night (Dvitiya Prahara)',
+    timeOfDay: 'Midnight & Late Night (10:00 PM – 1:00 AM)',
+    idealHours: [22, 1],
+    rasa: 'Shringara (Romantic Longing, Waiting for the Beloved)',
+    moodKeywords: ['bageshri', 'bageshree', 'raag bageshri', 'rag bageshri', 'waiting', 'longing', 'romantic', 'late night', 'midnight', 'tender', 'poetic', 'yearning', 'intimate', 'sweet'],
+    summary: 'The tender midnight poetry of anticipation. Expresses the delicate romance of waiting for someone you love.',
+    poeticReflection: 'In the quiet midnight hours, Bageshri captures that tender space between longing and sweet romantic reunion.',
+    westernAnchor: 'A Minor',
+    baseRootKey: 'C',
+    westernScaleName: 'Dorian Framework without 5th in Ascent',
+    theSimpleTwist: 'Play a natural minor/Dorian scale with a Major 6th, but skip the 5th note (G) during upward melodies.',
+    ascendingRule: 'S g M D n Ṡ (Omit Re and Pa in ascent)',
+    descendingRule: 'Ṡ n D M g R S (Include Re and Komal Ga; subtle touch of Pa in descent)',
+    ascendingIntervals: [0, 3, 5, 9, 10, 12],
+    descendingIntervals: [12, 10, 9, 5, 3, 2, 0],
+    ascendingRoman: 'I → ♭III → IV → VI → ♭VII → I',
+    descendingRoman: 'I → ♭VII → VI → IV → ♭III → II → I',
+    scaleRoman: ['I', 'II', '♭III', 'IV', 'VI', '♭VII'],
+    soulNote: {
+      note: 'F',
+      swara: 'Ma (Shuddha Madhyam)',
+      description: 'Madhyam (IV) is the radiant jewel of Bageshri. Rest on Ma with a warm, blooming vibrato.'
+    },
+    soulNoteOffset: 5,
+    tanpuraTuning: 'Ma',
+    scaleIntervals: ['1', '2', 'b3', '4', '6', 'b7'],
+    scaleIntervalOffsets: [0, 2, 3, 5, 9, 10],
+    scaleNotesAtC: ['C', 'D', 'Eb', 'F', 'A', 'Bb'],
+    fretboardPositionsAtC: [
+      { string: 5, fret: 3, note: 'C', isRoot: true },
+      { string: 5, fret: 5, note: 'D' },
+      { string: 4, fret: 1, note: 'Eb' },
+      { string: 4, fret: 3, note: 'F', isSoulNote: true },
+      { string: 3, fret: 2, note: 'A' },
+      { string: 3, fret: 3, note: 'Bb' },
+      { string: 3, fret: 5, note: 'C', isRoot: true },
+      { string: 2, fret: 3, note: 'D' },
+      { string: 2, fret: 4, note: 'Eb' },
+      { string: 1, fret: 1, note: 'F', isSoulNote: true },
+      { string: 1, fret: 5, note: 'A' },
+      { string: 1, fret: 6, note: 'Bb' },
+    ],
+    signatureRiff: {
+      title: 'Whisper of the Beloved',
+      tabDisplay: [
+        'e|-------------------------|',
+        'B|-------1--1/3------------|',
+        'G|---0h1--------3--1--0----|',
+        'D|-------------------------|',
+        'A|-------------------------|',
+        'E|-------------------------|'
+      ],
+      notes: ['C4', 'Eb4', 'F4', 'A4', 'F4', 'Eb4', 'D4', 'C4'],
+      frequenciesAtC: [261.63, 311.13, 349.23, 440.00, 349.23, 311.13, 293.66, 261.63],
+      durations: [0.4, 0.4, 0.8, 0.5, 0.4, 0.4, 0.5, 0.9],
+      guitarTip: 'Rest your melody on Shuddha Ma (F), letting it ring out with gentle romantic resonance.'
+    },
+    thaat: 'Kafi',
+    thaatMode: 'Audav - Sampurna (Dorian Framework)',
+    jati: 'Audav - Sampurna (5 Notes Ascent, 7 Notes Descent)',
+    jatiSummary: 'Ascends omitting Re and Pa; descends with graceful inclusion of Re and gentle Pa',
+    vadi: {
+      swara: 'Ma (Shuddha Madhyam)',
+      roman: 'IV',
+      offset: 5,
+      role: 'King Note — Luminous center of quiet midnight romance'
+    },
+    samvadi: {
+      swara: 'Sa (Shadja)',
+      roman: 'I',
+      offset: 0,
+      role: 'Consort Note — Grounding tonic base'
+    },
+    varjit: {
+      swaras: ['Re (Ascent)', 'Pa (Ascent)'],
+      offsets: [2, 7],
+      scope: 'Ascending Only',
+      rule: 'Skip Re and Pa in ascending phrases (S g M D n Ṡ); Pa is weak and only touched in descent.'
+    },
+    nyas: {
+      swaras: ['Ma', 'Dha', 'Ga (komal)'],
+      offsets: [5, 9, 3],
+      rule: 'Conclude and sustain your phrases on Madhyam (4th) for authentic Bageshri mood.'
+    }
   }
 ];
 
