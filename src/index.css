@@ -28,6 +28,27 @@
   --brand-orange-light: #ff7a45;
 }
 
+/* Web Google AdSense Protection & Collision Prevention */
+google-auto-placed,
+.google-auto-placed {
+  max-width: 100vw !important;
+  z-index: 45 !important; /* Keep below modals (z-50) and full-screen sheet (z-100) */
+}
+
+/* Suppress web ad overlays during full-screen practice or modal dialogs */
+body.hide-web-ads google-auto-placed,
+body.hide-web-ads .google-auto-placed,
+body.hide-web-ads [data-ad-anchor],
+body.hide-web-ads iframe[id^="aswift_"],
+body.hide-web-ads .web-ad-banner-container,
+body.hide-web-ads .adsbygoogle-noab {
+  display: none !important;
+  visibility: hidden !important;
+  opacity: 0 !important;
+  pointer-events: none !important;
+  height: 0 !important;
+}
+
 .glow-orange {
   box-shadow: 0 0 25px -3px rgba(241, 90, 36, 0.45), 0 0 10px -2px rgba(241, 90, 36, 0.25);
 }

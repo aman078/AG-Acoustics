@@ -33,6 +33,7 @@ import { MusicianGuide } from './components/MusicianGuide';
 import { App as CapApp } from '@capacitor/app';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { initAdMob, hideBottomBanner, resumeBottomBanner } from './services/admobService';
+import { WebAdBanner } from './components/WebAdBanner';
 
 // High-Performance Dynamic Code-Splitting:
 // Heavy modals and tabs are lazy loaded to slash initial bundle size from ~544kB to ~120kB
@@ -1024,6 +1025,9 @@ export const App: React.FC = () => {
           )}
         </React.Suspense>
       </main>
+
+      {/* Responsive Web AdSense Banner (Auto-hidden on native app & during practice) */}
+      <WebAdBanner />
 
       {/* Educational Musician Handbook & Legal Compliance for Web & AdSense */}
       <MusicianGuide />

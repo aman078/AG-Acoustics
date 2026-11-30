@@ -11,6 +11,11 @@ let isBannerVisible = false;
 // Safe banner height in CSS pixels for standard Android mobile banner (50dp)
 export const BANNER_HEIGHT_PX = 50;
 
+let webObserverInitialized = false;
+let webMutationObserver: MutationObserver | null = null;
+let webResizeListener: (() => void) | null = null;
+let lastDetectedWebAdHeight = 0;
+
 function setBannerHeightCss(heightPx: number) {
   try {
     document.documentElement.style.setProperty('--admob-banner-height', `${heightPx}px`);
@@ -23,11 +28,111 @@ function setBannerHeightCss(heightPx: number) {
 }
 
 /**
- * Initialize Google AdMob on native Android
+ * Measures whether Google AdSense has inserted a bottom-anchored mobile ad on the web.
+ * Returns the height in px, or 0 if none is detected.
+ */
+export function measureWebBottomAnchorAd(): number {
+  if (typeof document === 'undefined' || typeof window === 'undefined') return 0;
+  if (document.body.classList.contains('hide-web-ads')) return 0;
+
+  let maxBottomHeight = 0;
+
+  // 1. Check for Google Auto Ads containers (anchor ads at bottom of viewport)
+  const candidateSelectors = [
+    'google-auto-placed',
+    '.google-auto-placed',
+    '[data-ad-anchor]',
+    '.adsbygoogle-noab',
+    '#aswift_0_host',
+    '#aswift_1_host',
+    'iframe[id^="aswift_"]'
+  ];
+
+  for (const selector of candidateSelectors) {
+    const elements = document.querySelectorAll(selector);
+    for (let i = 0; i < elements.length; i++) {
+      const el = elements[i] as HTMLElement;
+      let target: HTMLElement | null = el;
+      while (target && target !== document.body && target !== document.documentElement) {
+        const style = window.getComputedStyle(target);
+        if (style.position === 'fixed') {
+          const rect = target.getBoundingClientRect();
+          // Verify element is docked near the bottom of viewport
+          if (rect.bottom >= window.innerHeight - 10 && rect.top > window.innerHeight / 2 && rect.height > 25) {
+            if (rect.height > maxBottomHeight) {
+              maxBottomHeight = Math.round(rect.height);
+            }
+          }
+        }
+        target = target.parentElement;
+      }
+    }
+  }
+
+  // 2. Check if AdSense set body padding-bottom for anchor ad clearance
+  try {
+    const bodyPadding = parseFloat(window.getComputedStyle(document.body).paddingBottom || '0');
+    if (bodyPadding >= 30 && bodyPadding > maxBottomHeight) {
+      maxBottomHeight = Math.round(bodyPadding);
+    }
+  } catch {}
+
+  return maxBottomHeight;
+}
+
+/**
+ * Initializes Google AdSense Auto Ads detection for Web browsers.
+ * Dynamically elevates the bottom navigation dock whenever Google serves
+ * a bottom anchor ad on mobile web, preventing UI collisions.
+ */
+export function initWebAdSenseProtection(): void {
+  if (Capacitor.isNativePlatform() || typeof window === 'undefined' || webObserverInitialized) return;
+  webObserverInitialized = true;
+
+  const checkWebAds = () => {
+    if (document.body.classList.contains('hide-web-ads')) {
+      setBannerHeightCss(0);
+      return;
+    }
+
+    const detectedHeight = measureWebBottomAnchorAd();
+    if (detectedHeight !== lastDetectedWebAdHeight) {
+      lastDetectedWebAdHeight = detectedHeight;
+      setBannerHeightCss(detectedHeight);
+      if (detectedHeight > 0) {
+        console.log(`[AdSense Web] Bottom anchor ad detected (${detectedHeight}px). Elevating navigation dock.`);
+      }
+    }
+  };
+
+  // Run initial check
+  checkWebAds();
+
+  // Observe DOM additions/style mutations for Google auto-placed anchor ads
+  try {
+    webMutationObserver = new MutationObserver(() => {
+      checkWebAds();
+    });
+    webMutationObserver.observe(document.body, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['style', 'class']
+    });
+  } catch {}
+
+  // Also listen for resize / orientation change events
+  webResizeListener = () => checkWebAds();
+  window.addEventListener('resize', webResizeListener, { passive: true });
+}
+
+/**
+ * Initialize Google Ads (AdMob on Native Android, AdSense protection on Web)
  */
 export async function initAdMob(): Promise<void> {
   if (!Capacitor.isNativePlatform()) {
-    // In web browsers, AdMob native SDK is not supported (AdSense is used on web)
+    // In web browsers, initialize Google AdSense auto-protection
+    initWebAdSenseProtection();
     return;
   }
 
@@ -87,32 +192,48 @@ export async function showBottomBanner(): Promise<void> {
 }
 
 /**
- * Hide bottom banner (e.g. during full-screen chord sheet playing or practice)
+ * Hide bottom banner (e.g. during full-screen chord sheet playing, practice, or modals)
+ * Supports both native AdMob and Web Google AdSense Auto Ads
  */
 export async function hideBottomBanner(): Promise<void> {
-  if (!Capacitor.isNativePlatform() || !isBannerVisible) return;
-
-  try {
-    await AdMob.hideBanner();
-    isBannerVisible = false;
-    setBannerHeightCss(0);
-  } catch (err) {
-    console.warn('[AdMob] Hide banner warning:', err);
+  if (Capacitor.isNativePlatform()) {
+    if (!isBannerVisible) return;
+    try {
+      await AdMob.hideBanner();
+      isBannerVisible = false;
+      setBannerHeightCss(0);
+    } catch (err) {
+      console.warn('[AdMob] Hide banner warning:', err);
+    }
+  } else {
+    // Web Google AdSense auto-shielding
+    try {
+      document.body.classList.add('hide-web-ads');
+      setBannerHeightCss(0);
+    } catch {}
   }
 }
 
 /**
- * Resume/show banner
+ * Resume/show banner (e.g. when exiting full-screen chord sheet or closing modals)
+ * Supports both native AdMob and Web Google AdSense Auto Ads
  */
 export async function resumeBottomBanner(): Promise<void> {
-  if (!Capacitor.isNativePlatform()) return;
-
-  try {
-    await AdMob.resumeBanner();
-    isBannerVisible = true;
-    setBannerHeightCss(BANNER_HEIGHT_PX);
-  } catch {
-    // If not yet shown, request show
-    await showBottomBanner();
+  if (Capacitor.isNativePlatform()) {
+    try {
+      await AdMob.resumeBanner();
+      isBannerVisible = true;
+      setBannerHeightCss(BANNER_HEIGHT_PX);
+    } catch {
+      // If not yet shown, request show
+      await showBottomBanner();
+    }
+  } else {
+    // Web Google AdSense auto-restoration
+    try {
+      document.body.classList.remove('hide-web-ads');
+      const detectedHeight = measureWebBottomAnchorAd();
+      setBannerHeightCss(detectedHeight);
+    } catch {}
   }
 }
