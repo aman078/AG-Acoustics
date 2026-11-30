@@ -32,6 +32,7 @@ import { checkForAppUpdate, AppUpdateInfo, CURRENT_APP_VERSION } from './service
 import { MusicianGuide } from './components/MusicianGuide';
 import { App as CapApp } from '@capacitor/app';
 import { SplashScreen } from '@capacitor/splash-screen';
+import { initAdMob } from './services/admobService';
 
 // High-Performance Dynamic Code-Splitting:
 // Heavy modals and tabs are lazy loaded to slash initial bundle size from ~544kB to ~120kB
@@ -71,6 +72,11 @@ export const App: React.FC = () => {
       hideSplash();
     });
     return () => cancelAnimationFrame(raf);
+  }, []);
+
+  // Initialize Google Mobile Ads (AdMob) on native Android
+  useEffect(() => {
+    initAdMob();
   }, []);
 
   // Idle prefetching for sub-views so tab switching is instantaneous
