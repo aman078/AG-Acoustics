@@ -185,11 +185,11 @@ export const RasaView: React.FC<RasaViewProps> = () => {
     userPromptPreview: 'Aligned with current time of day'
   }));
 
-  // Global Root Key state (defaults to C, user can select any key: C, D, E, G, A, etc.)
-  const [tanpuraKey, setTanpuraKey] = useState<string>('C');
+  // Global Root Key state (synced with Tanpura engine so lock-screen changes and tab switches stay synced)
+  const [tanpuraKey, setTanpuraKey] = useState<string>(() => tanpura.getCurrentConfig().rootKey || 'C');
 
   // Tanpura state
-  const [isTanpuraPlaying, setIsTanpuraPlaying] = useState<boolean>(false);
+  const [isTanpuraPlaying, setIsTanpuraPlaying] = useState<boolean>(() => tanpura.getIsPlaying());
   const [ensembleState, setEnsembleState] = useState(() => riyaazEnsemble.getState());
 
   useEffect(() => {
@@ -204,18 +204,22 @@ export const RasaView: React.FC<RasaViewProps> = () => {
     riyaazEnsemble.setRootKey(tanpuraKey);
   }, [tanpuraKey]);
   const [tanpuraStep, setTanpuraStep] = useState<number>(0);
-  const [tanpuraVolume, setTanpuraVolume] = useState<number>(0.8);
+  const [tanpuraVolume, setTanpuraVolume] = useState<number>(() => tanpura.getCurrentConfig().volume ?? 0.8);
   const [isRiffPlaying, setIsRiffPlaying] = useState<boolean>(false);
   const [showForbiddenFrets, setShowForbiddenFrets] = useState<boolean>(true);
 
-  // Subscribe to Tanpura cycles (Does not stop Tanpura on unmount so drone persists smoothly to Metronome/Tuner)
+  // Subscribe to Tanpura cycles & external lock-screen key changes
   useEffect(() => {
     const unsubscribe = tanpura.subscribe((step, playing) => {
       setTanpuraStep(step);
       setIsTanpuraPlaying(playing);
     });
+    const unsubscribeKey = tanpura.subscribeKey((newKey) => {
+      setTanpuraKey(newKey);
+    });
     return () => {
       unsubscribe();
+      unsubscribeKey();
     };
   }, []);
 
@@ -224,7 +228,8 @@ export const RasaView: React.FC<RasaViewProps> = () => {
     tanpura.setConfig({
       rootKey: tanpuraKey,
       firstString: analysis.primaryRaga.tanpuraTuning,
-      volume: tanpuraVolume
+      volume: tanpuraVolume,
+      ragaName: analysis.primaryRaga.name
     });
   }, [tanpuraKey, analysis.primaryRaga, tanpuraVolume]);
 
@@ -425,7 +430,110 @@ export const RasaView: React.FC<RasaViewProps> = () => {
         </div>
       </div>
 
-      {/* 1.5. UNIFIED RIYAAZ ENSEMBLE BAR (Tanpura + Tabla + Lehra in 1-Click - Adapted from iShala) */}
+      {/* 2. PROMINENT ROOT KEY SELECTOR (Sa) + INSTANT TANPURA PLAYER (ZERO SCROLLING) */}
+      <div className="w-full p-3.5 sm:p-4 rounded-3xl bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] shadow-sm flex flex-col space-y-3">
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-2">
+            <Music className="w-4 h-4 text-[#f15a24]" />
+            <span className="text-xs font-mono font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wider">
+              SELECT ROOT KEY (SA):
+            </span>
+          </div>
+          <span className="text-[10px] font-mono font-bold text-[#f15a24]">
+            {tanpuraKey} • {currentRaga.tanpuraTuning} Tuning
+          </span>
+        </div>
+
+        {/* 12 Chromatic Root Buttons */}
+        <div className="grid grid-cols-6 sm:grid-cols-12 gap-1.5">
+          {CHROMATIC_NOTES.map((key) => {
+            const isSelected = tanpuraKey === key;
+            return (
+              <button
+                key={key}
+                onClick={() => {
+                  setTanpuraKey(key);
+                  tanpura.setConfig({ rootKey: key });
+                }}
+                className={`py-1.5 sm:py-2 rounded-xl text-xs font-mono font-black transition-all cursor-pointer flex flex-col items-center justify-center border ${
+                  isSelected
+                    ? 'bg-[#f15a24] text-white border-[#f15a24] shadow-[0_0_12px_rgba(241,90,36,0.35)] scale-105'
+                    : 'bg-slate-100 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.06] text-slate-700 dark:text-slate-300 hover:border-[#f15a24]/40 hover:text-[#f15a24]'
+                }`}
+              >
+                <span>{key}</span>
+                <span className="text-[8px] opacity-75 font-normal">Sa</span>
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Instant Tanpura Play/Pause & Live 4-String Pulse Bar Directly Below Key */}
+        <div className="pt-2.5 border-t border-slate-200/80 dark:border-white/[0.08] flex flex-col space-y-2.5">
+          {/* 4 Compact Acoustic Tanpura Strings */}
+          <div className="grid grid-cols-4 gap-1.5">
+            {[
+              { label: currentRaga.tanpuraTuning, desc: '1st' },
+              { label: 'Sa', desc: 'Jod' },
+              { label: 'Sa', desc: 'Jod' },
+              { label: 'Kharaj', desc: 'Bass' }
+            ].map((str, idx) => {
+              const isPlucking = isTanpuraPlaying && tanpuraStep === idx;
+              return (
+                <div
+                  key={idx}
+                  className={`py-1.5 px-1 rounded-xl text-center border transition-all duration-150 ${
+                    isPlucking
+                      ? 'bg-[#f15a24]/20 border-[#f15a24] text-[#f15a24] shadow-[0_0_12px_rgba(241,90,36,0.35)] scale-[1.03]'
+                      : 'bg-slate-50 dark:bg-white/[0.02] border-slate-200 dark:border-white/[0.06] text-slate-500 dark:text-slate-400'
+                  }`}
+                >
+                  <div className="text-[11px] font-mono font-extrabold leading-tight">{str.label}</div>
+                  <div className="text-[8px] font-mono opacity-70">{str.desc}</div>
+                </div>
+              );
+            })}
+          </div>
+
+          {/* Primary Play/Pause + Volume Slider */}
+          <div className="flex items-center justify-between gap-3">
+            <button
+              onClick={handleToggleTanpura}
+              className={`flex-1 py-3 px-4 rounded-xl font-bold font-mono text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition cursor-pointer shadow-md ${
+                isTanpuraPlaying
+                  ? 'bg-slate-900 dark:bg-slate-800 text-rose-400 border border-rose-500/30 hover:bg-slate-800'
+                  : 'bg-gradient-to-r from-[#f15a24] to-orange-500 text-white font-black hover:brightness-110 shadow-[0_0_20px_rgba(241,90,36,0.35)]'
+              }`}
+            >
+              {isTanpuraPlaying ? (
+                <>
+                  <Pause className="w-4 h-4" /> PAUSE TANPURA ({tanpuraKey})
+                </>
+              ) : (
+                <>
+                  <Play className="w-4 h-4 fill-white" /> PLAY TANPURA ({tanpuraKey})
+                </>
+              )}
+            </button>
+
+            <div className="flex items-center gap-1.5 text-xs font-mono text-slate-500 shrink-0 bg-slate-100 dark:bg-white/[0.04] px-2.5 py-2.5 rounded-xl border border-slate-200 dark:border-white/[0.06]">
+              <Volume2 className="w-3.5 h-3.5 text-[#f15a24]" />
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                value={tanpuraVolume}
+                onChange={(e) => setTanpuraVolume(parseFloat(e.target.value))}
+                className="w-16 sm:w-20 accent-[#f15a24] cursor-pointer"
+                aria-label="Tanpura Volume"
+              />
+            </div>
+          </div>
+        </div>
+      </div>
+
+      {/* 3. UNIFIED RIYAAZ ENSEMBLE BAR (Tanpura + Tabla + Lehra in 1-Click - Adapted from iShala) */}
       <div className="w-full p-4 rounded-3xl bg-gradient-to-r from-orange-500/10 via-amber-500/10 to-orange-500/10 border border-[#f15a24]/30 shadow-md flex flex-col space-y-3">
         <div className="flex items-center justify-between flex-wrap gap-2">
           <div className="flex items-center gap-2">
@@ -528,45 +636,6 @@ export const RasaView: React.FC<RasaViewProps> = () => {
             <span className="font-bold">{ensembleState.bpm} BPM</span>
           </div>
         )}
-      </div>
-
-      {/* 2. PROMINENT ROOT KEY SELECTOR (Sa) */}
-      <div className="w-full p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] shadow-xs flex flex-col space-y-2">
-        <div className="flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Music className="w-4 h-4 text-[#f15a24]" />
-            <span className="text-xs font-mono font-extrabold uppercase text-slate-800 dark:text-slate-200 tracking-wider">
-              SELECT ROOT KEY (SA):
-            </span>
-          </div>
-          <span className="text-[10px] font-mono font-bold text-[#f15a24]">
-            Active Key: {tanpuraKey} (Sa = {tanpuraKey})
-          </span>
-        </div>
-
-        {/* 12 Chromatic Root Buttons */}
-        <div className="grid grid-cols-6 sm:grid-cols-12 gap-1.5 pt-1">
-          {CHROMATIC_NOTES.map((key) => {
-            const isSelected = tanpuraKey === key;
-            return (
-              <button
-                key={key}
-                onClick={() => {
-                  setTanpuraKey(key);
-                  tanpura.setConfig({ rootKey: key });
-                }}
-                className={`py-1.5 sm:py-2 rounded-xl text-xs font-mono font-black transition-all cursor-pointer flex flex-col items-center justify-center border ${
-                  isSelected
-                    ? 'bg-[#f15a24] text-white border-[#f15a24] shadow-[0_0_12px_rgba(241,90,36,0.35)] scale-105'
-                    : 'bg-slate-100 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.06] text-slate-700 dark:text-slate-300 hover:border-[#f15a24]/40 hover:text-[#f15a24]'
-                }`}
-              >
-                <span>{key}</span>
-                <span className="text-[8px] opacity-75 font-normal">Sa</span>
-              </button>
-            );
-          })}
-        </div>
       </div>
 
       {/* 3. RAAG EXPLORER & SEARCH (Direct 1-Tap Selection & Search) */}
@@ -863,89 +932,7 @@ export const RasaView: React.FC<RasaViewProps> = () => {
         </div>
       </div>
 
-      {/* 7. Acoustic Tanpura Bed Engine (Miraj Sound Model - Real Acoustic Recordings) */}
-      <div className="w-full p-4 sm:p-5 rounded-3xl bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] shadow-sm flex flex-col space-y-3">
-        <div className="flex items-center justify-between pb-2 border-b border-slate-200 dark:border-white/[0.08]">
-          <div className="flex items-center gap-2">
-            <Waves className="w-4 h-4 text-[#f15a24]" />
-            <div>
-              <span className="text-xs font-mono font-bold text-slate-800 dark:text-slate-200 uppercase block">
-                ACOUSTIC TANPURA BED (CONCERT MIRAJ)
-              </span>
-              <span className="text-[10px] font-mono text-slate-400">
-                Authentic pumpkin gourd & silk Javari buzz (matching Tanpura Droid)
-              </span>
-            </div>
-          </div>
-
-          <span className="text-[10px] font-mono px-2 py-0.5 rounded bg-[#f15a24]/15 text-[#f15a24] font-bold">
-            {tanpuraKey} • {currentRaga.tanpuraTuning} Tuning
-          </span>
-        </div>
-
-        {/* 4 Animated Acoustic Tanpura Strings */}
-        <div className="grid grid-cols-4 gap-2 py-2">
-          {[
-            { label: currentRaga.tanpuraTuning, desc: '1st String' },
-            { label: 'Sa', desc: 'Jod Sa' },
-            { label: 'Sa', desc: 'Jod Sa' },
-            { label: 'Kharaj Sa', desc: 'Bass Sa' }
-          ].map((str, idx) => {
-            const isPlucking = isTanpuraPlaying && tanpuraStep === idx;
-            return (
-              <div
-                key={idx}
-                className={`py-2 px-1 rounded-xl text-center border transition-all duration-150 ${
-                  isPlucking
-                    ? 'bg-[#f15a24]/20 border-[#f15a24] text-[#f15a24] shadow-[0_0_12px_rgba(241,90,36,0.35)] scale-105'
-                    : 'bg-slate-50 dark:bg-white/[0.02] border-slate-200 dark:border-white/[0.06] text-slate-500 dark:text-slate-400'
-                }`}
-              >
-                <div className="text-xs font-mono font-extrabold">{str.label}</div>
-                <div className="text-[9px] font-mono opacity-70">{str.desc}</div>
-              </div>
-            );
-          })}
-        </div>
-
-        {/* Controls: Play/Pause and Master Volume */}
-        <div className="flex items-center justify-between gap-4 pt-1">
-          <button
-            onClick={handleToggleTanpura}
-            className={`flex-1 py-3 px-4 rounded-xl font-bold font-mono text-xs uppercase tracking-wider flex items-center justify-center gap-2 transition cursor-pointer shadow-md ${
-              isTanpuraPlaying
-                ? 'bg-slate-900 dark:bg-slate-800 text-rose-400 border border-rose-500/30 hover:bg-slate-800'
-                : 'bg-gradient-to-r from-[#f15a24] to-orange-500 text-white font-black hover:brightness-110 shadow-[0_0_20px_rgba(241,90,36,0.35)]'
-            }`}
-          >
-            {isTanpuraPlaying ? (
-              <>
-                <Pause className="w-4 h-4" /> PAUSE TANPURA DRONE
-              </>
-            ) : (
-              <>
-                <Play className="w-4 h-4 fill-white" /> START TANPURA DRONE ({tanpuraKey})
-              </>
-            )}
-          </button>
-
-          {/* Volume Slider */}
-          <div className="flex items-center gap-2 text-xs font-mono text-slate-500 shrink-0">
-            <Volume2 className="w-3.5 h-3.5" />
-            <input
-              type="range"
-              min="0"
-              max="1"
-              step="0.05"
-              value={tanpuraVolume}
-              onChange={(e) => setTanpuraVolume(parseFloat(e.target.value))}
-              className="w-20 accent-[#f15a24] cursor-pointer"
-            />
-          </div>
-        </div>
-      </div>
-
-            {/* 7.5 Interactive Acoustic Swara Keyboard (QWERTY & Touch Meend) */}
+      {/* 7.5 Interactive Acoustic Swara Keyboard (QWERTY & Touch Meend) */}
       <SwaraKeyboard
         raga={currentRaga}
         rootKey={tanpuraKey}

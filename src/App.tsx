@@ -42,6 +42,7 @@ const ChordLibraryModal = React.lazy(() => import('./components/ChordLibraryModa
 const TuningModal = React.lazy(() => import('./components/TuningModal').then(m => ({ default: m.TuningModal })));
 const SongSearchModal = React.lazy(() => import('./components/SongSearchModal').then(m => ({ default: m.SongSearchModal })));
 const RasaView = React.lazy(() => import('./components/RasaView').then(m => ({ default: m.RasaView })));
+const MelodyStudio = React.lazy(() => import('./components/MelodyStudio').then(m => ({ default: m.MelodyStudio })));
 const InstallModal = React.lazy(() => import('./components/InstallModal').then(m => ({ default: m.InstallModal })));
 const AutoUpdateModal = React.lazy(() => import('./components/AutoUpdateModal').then(m => ({ default: m.AutoUpdateModal })));
 
@@ -84,6 +85,7 @@ export const App: React.FC = () => {
   useEffect(() => {
     const prefetchTimer = setTimeout(() => {
       import('./components/RasaView');
+      import('./components/MelodyStudio');
       import('./components/ChordLibraryModal');
       import('./components/SongSearchModal');
       import('./components/MetronomeModal');
@@ -134,11 +136,11 @@ export const App: React.FC = () => {
     };
   }, []);
 
-  // Tuner Modes: 'studio' (GuitarTuna visual headstock) vs 'strobe' (Peterson 0.1c Strobe)
-  const [tunerMode, setTunerMode] = useState<'studio' | 'strobe'>(() => {
+  // Tuner Modes: 'studio' (GuitarTuna visual headstock) | 'strobe' (Peterson 0.1c Strobe) | 'melody' (Hum-to-Notes)
+  const [tunerMode, setTunerMode] = useState<'studio' | 'strobe' | 'melody'>(() => {
     try {
       const saved = localStorage.getItem('agsoft_tuner_mode');
-      if (saved === 'studio' || saved === 'strobe') return saved;
+      if (saved === 'studio' || saved === 'strobe' || saved === 'melody') return saved;
     } catch {}
     return 'studio';
   });
@@ -353,12 +355,13 @@ export const App: React.FC = () => {
   const lastChimeTimeRef = useRef<number>(0);
   const inTuneDurationRef = useRef<number>(0);
   const activeTabRef = useRef<ActiveTab>(activeTab);
+  const tunerModeRef = useRef<'studio' | 'strobe' | 'melody'>(tunerMode);
   const isStartingMicRef = useRef<boolean>(false);
 
   // Start / Stop Microphone Stream
   const startListening = async () => {
-    // Safety check: Only acquire mic if user is genuinely on Tuner tab
-    if (activeTabRef.current !== 'tuner' || isSongOpen) return;
+    // Safety check: Only acquire mic if user is genuinely on Tuner tab in Needle or Strobe mode
+    if (activeTabRef.current !== 'tuner' || tunerModeRef.current === 'melody' || isSongOpen) return;
     if (isStartingMicRef.current) return;
     isStartingMicRef.current = true;
 
@@ -372,8 +375,8 @@ export const App: React.FC = () => {
         },
       });
 
-      // Post-await safety check: Did user switch away while mic was initializing?
-      if (activeTabRef.current !== 'tuner' || isSongOpen) {
+      // Post-await safety check: Re-read mutable refs because tab/mode may change while awaiting mic permission
+      if ((activeTabRef.current as string) !== 'tuner' || (tunerModeRef.current as string) === 'melody' || isSongOpen) {
         stream.getTracks().forEach((track) => {
           track.stop();
           track.enabled = false;
@@ -541,7 +544,8 @@ export const App: React.FC = () => {
   // Auto-start microphone immediately on launch & when on Tuner tab (Android, iOS, Web)
   useEffect(() => {
     activeTabRef.current = activeTab;
-    if (activeTab === 'tuner' && !isSongOpen && !isListening) {
+    tunerModeRef.current = tunerMode;
+    if (activeTab === 'tuner' && tunerMode !== 'melody' && !isSongOpen && !isListening) {
       startListening().catch(() => {});
     }
 
@@ -551,7 +555,7 @@ export const App: React.FC = () => {
       const target = e.target as HTMLElement | null;
       if (target?.closest('nav')) return;
 
-      if (activeTabRef.current === 'tuner' && !isSongOpen && !isListening) {
+      if (activeTabRef.current === 'tuner' && tunerModeRef.current !== 'melody' && !isSongOpen && !isListening) {
         startListening().catch(() => {});
       } else if (audioContextRef.current && audioContextRef.current.state === 'suspended') {
         audioContextRef.current.resume().catch(() => {});
@@ -567,26 +571,27 @@ export const App: React.FC = () => {
       window.removeEventListener('touchstart', handleAutoStartGesture);
       window.removeEventListener('pointerdown', handleAutoStartGesture);
     };
-  }, [activeTab, isSongOpen, isListening]);
+  }, [activeTab, tunerMode, isSongOpen, isListening]);
 
-  // Completely shut down tuner microphone & audio processing when leaving the Tuner tab or when a song is open
+  // Completely shut down tuner microphone & audio processing when leaving Tuner tab, opening a song, or switching to Hum-to-Notes
   useEffect(() => {
     activeTabRef.current = activeTab;
-    if (activeTab !== 'tuner' || isSongOpen) {
+    tunerModeRef.current = tunerMode;
+    if (activeTab !== 'tuner' || tunerMode === 'melody' || isSongOpen) {
       // Unconditionally terminate mic tracks in ref even if isListening state hasn't updated yet!
       stopListening();
       stopToneDrone();
     }
-  }, [activeTab, isSongOpen]);
+  }, [activeTab, tunerMode, isSongOpen]);
 
   useEffect(() => {
-    if (isListening && activeTab === 'tuner' && !isSongOpen) {
+    if (isListening && activeTab === 'tuner' && tunerMode !== 'melody' && !isSongOpen) {
       animFrameRef.current = requestAnimationFrame(processAudio);
     }
     return () => {
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
-  }, [isListening, activeTab, isSongOpen, processAudio]);
+  }, [isListening, activeTab, tunerMode, isSongOpen, processAudio]);
 
   // Handle tuning change
   const handleSelectTuning = (tuning: TuningPreset) => {
@@ -751,60 +756,73 @@ export const App: React.FC = () => {
         {activeTab === 'tuner' && (
           <div className="w-full max-w-xl mx-auto flex flex-col items-center justify-between flex-1 space-y-3.5">
             {/* Tuner Engine Mode Selector Strip (Instant Thumb Access for Mobile & iPhone) */}
-            <div className="w-full grid grid-cols-2 p-1 rounded-2xl bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] shadow-xs">
+            <div className="w-full grid grid-cols-3 gap-1 p-1 rounded-2xl bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] shadow-xs">
               <button
                 onClick={() => setTunerMode('studio')}
-                className={`py-2.5 px-3 rounded-xl text-xs font-bold font-mono transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                className={`py-2.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold font-mono transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   tunerMode === 'studio'
                     ? 'bg-[#f15a24] text-white shadow-md font-extrabold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.04]'
                 }`}
               >
-                <Sparkles className="w-4 h-4" />
-                <span>STUDIO NEEDLE</span>
+                <Sparkles className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                <span className="truncate">NEEDLE</span>
               </button>
               <button
                 onClick={() => setTunerMode('strobe')}
-                className={`py-2.5 px-3 rounded-xl text-xs font-bold font-mono transition-all flex items-center justify-center gap-2 cursor-pointer ${
+                className={`py-2.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold font-mono transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   tunerMode === 'strobe'
                     ? 'bg-cyan-500 text-black shadow-md font-extrabold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.04]'
                 }`}
               >
-                <Radio className="w-4 h-4" />
-                <span>0.1¢ STROBE</span>
+                <Radio className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                <span className="truncate">0.1¢ STROBE</span>
               </button>
-            </div>
-
-            {/* Quick Tuning Selector Strip */}
-            <div className="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-2xl bg-white dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.06] shadow-xs">
               <button
-                onClick={() => setIsTuningModalOpen(true)}
-                className="flex items-center gap-2 text-left cursor-pointer group"
+                onClick={() => setTunerMode('melody')}
+                className={`py-2.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold font-mono transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
+                  tunerMode === 'melody'
+                    ? 'bg-gradient-to-r from-[#f15a24] to-amber-500 text-white shadow-md font-extrabold'
+                    : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.04]'
+                }`}
               >
-                <span className="text-[10px] font-mono uppercase text-slate-500 dark:text-slate-400 font-bold">TUNING:</span>
-                <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-[#f15a24] transition">
-                  {currentTuning.name}
-                </span>
+                <Mic className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
+                <span className="truncate">HUM NOTES</span>
               </button>
-
-              <div className="flex items-center gap-2">
-                <button
-                  onClick={() => setIsAutoMode(!isAutoMode)}
-                  className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold font-mono transition flex items-center gap-1.5 cursor-pointer ${
-                    isAutoMode
-                      ? 'bg-[#f15a24]/15 border-[#f15a24]/40 text-[#f15a24] dark:text-[#ff7a45]'
-                      : 'bg-slate-100 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  <Flame className="w-3.5 h-3.5" />
-                  <span>{isAutoMode ? 'AUTO DETECT' : 'LOCKED'}</span>
-                </button>
-              </div>
             </div>
+
+            {/* Quick Tuning Selector Strip (Hidden in Hum-to-Notes studio) */}
+            {tunerMode !== 'melody' && (
+              <div className="w-full flex items-center justify-between gap-2.5 px-3 py-2 rounded-2xl bg-white dark:bg-white/[0.03] border border-slate-200 dark:border-white/[0.06] shadow-xs">
+                <button
+                  onClick={() => setIsTuningModalOpen(true)}
+                  className="flex items-center gap-2 text-left cursor-pointer group"
+                >
+                  <span className="text-[10px] font-mono uppercase text-slate-500 dark:text-slate-400 font-bold">TUNING:</span>
+                  <span className="text-xs font-bold text-slate-900 dark:text-white group-hover:text-[#f15a24] transition">
+                    {currentTuning.name}
+                  </span>
+                </button>
+
+                <div className="flex items-center gap-2">
+                  <button
+                    onClick={() => setIsAutoMode(!isAutoMode)}
+                    className={`px-2.5 py-1 rounded-xl border text-[11px] font-bold font-mono transition flex items-center gap-1.5 cursor-pointer ${
+                      isAutoMode
+                        ? 'bg-[#f15a24]/15 border-[#f15a24]/40 text-[#f15a24] dark:text-[#ff7a45]'
+                        : 'bg-slate-100 dark:bg-white/[0.04] border-slate-200 dark:border-white/[0.08] text-slate-700 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <Flame className="w-3.5 h-3.5" />
+                    <span>{isAutoMode ? 'AUTO DETECT' : 'LOCKED'}</span>
+                  </button>
+                </div>
+              </div>
+            )}
 
             {/* Mic Permission Warning */}
-            {micError && (
+            {micError && tunerMode !== 'melody' && (
               <div className="w-full p-3.5 rounded-2xl bg-rose-950/40 border border-rose-800/80 text-rose-300 text-xs flex items-center gap-2.5">
                 <Info className="w-4 h-4 shrink-0 text-rose-400" />
                 <span>{micError}. Please allow microphone access in your browser to tune!</span>
@@ -926,58 +944,68 @@ export const App: React.FC = () => {
               </div>
             )}
 
-            {/* DUAL TUNER ENGINE: Studio Headstock OR Peterson Strobe */}
-            <div className="w-full flex-1 flex flex-col items-center justify-center py-0">
-              {tunerMode === 'studio' ? (
-                <HeadstockTuner
-                  strings={currentTuning.strings}
-                  activeStringIndex={activeStringIndex}
-                  onSelectString={(idx) => {
-                    setActiveStringIndex(idx);
-                    setIsAutoMode(false);
-                  }}
-                  frequency={isListening ? detectedFreq : null}
-                  cents={centsOffset}
-                  clarity={detectedClarity}
-                  isAutoMode={isAutoMode}
-                  onPlayTone={handlePlayActiveString}
-                  theme={theme}
-                />
-              ) : (
-                <StrobeTuner
-                  frequency={isListening ? detectedFreq : null}
-                  targetFreq={targetFreq}
-                  noteName={detectedNote}
-                  octave={detectedOctave}
-                  cents={centsOffset}
-                  clarity={detectedClarity}
-                />
-              )}
-            </div>
-
-            {/* Seamless, Non-intrusive Mic Signal Status (Auto-Started on all platforms) */}
-            <div className="w-full flex items-center justify-center py-1">
-              {isListening ? (
-                <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-[10px] text-slate-500 dark:text-slate-400 font-mono">
-                  <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping inline-block" />
-                  <span className="font-bold text-emerald-600 dark:text-emerald-400">MIC LIVE</span>
-                  <span>•</span>
-                  <span>INPUT:</span>
-                  <div className="w-16 h-1 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
-                    <div
-                      className="h-full bg-[#f15a24] transition-all duration-75"
-                      style={{ width: `${Math.min(100, rmsVolume * 600)}%` }}
+            {/* DUAL TUNER ENGINE OR HUM-TO-NOTES MELODY STUDIO */}
+            {tunerMode === 'melody' ? (
+              <div className="w-full flex-1 flex flex-col">
+                <React.Suspense fallback={<ViewLoadingFallback />}>
+                  <MelodyStudio referenceA4={referenceA4} />
+                </React.Suspense>
+              </div>
+            ) : (
+              <>
+                <div className="w-full flex-1 flex flex-col items-center justify-center py-0">
+                  {tunerMode === 'studio' ? (
+                    <HeadstockTuner
+                      strings={currentTuning.strings}
+                      activeStringIndex={activeStringIndex}
+                      onSelectString={(idx) => {
+                        setActiveStringIndex(idx);
+                        setIsAutoMode(false);
+                      }}
+                      frequency={isListening ? detectedFreq : null}
+                      cents={centsOffset}
+                      clarity={detectedClarity}
+                      isAutoMode={isAutoMode}
+                      onPlayTone={handlePlayActiveString}
+                      theme={theme}
                     />
-                  </div>
-                  <span>{Math.round(rmsVolume * 100)}%</span>
+                  ) : (
+                    <StrobeTuner
+                      frequency={isListening ? detectedFreq : null}
+                      targetFreq={targetFreq}
+                      noteName={detectedNote}
+                      octave={detectedOctave}
+                      cents={centsOffset}
+                      clarity={detectedClarity}
+                    />
+                  )}
                 </div>
-              ) : (
-                <div className="flex items-center gap-1.5 text-[10px] text-slate-400 font-mono">
-                  <span className="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block" />
-                  <span>INITIALIZING MICROPHONE...</span>
+
+                {/* Seamless, Non-intrusive Mic Signal Status (Auto-Started on all platforms) */}
+                <div className="w-full flex items-center justify-center py-1">
+                  {isListening ? (
+                    <div className="flex items-center gap-2 px-3 py-1 rounded-full bg-slate-100 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] text-[10px] text-slate-500 dark:text-slate-400 font-mono">
+                      <span className="w-2 h-2 rounded-full bg-emerald-500 animate-ping inline-block" />
+                      <span className="font-bold text-emerald-600 dark:text-emerald-400">MIC LIVE</span>
+                      <span>•</span>
+                      <span>INPUT:</span>
+                      <div className="w-16 h-1 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden">
+                        <div
+                          className="h-full bg-[#f15a24] transition-all duration-75"
+                          style={{ width: `${Math.min(100, rmsVolume * 600)}%` }}
+                        />
+                      </div>
+                      <span>{Math.round(rmsVolume * 100)}%</span>
+                    </div>
+                  ) : (
+                    <div className="flex items-center gap-1.5 text-[10px] text-slate-400 font-mono">
+                      <span className="w-1.5 h-1.5 rounded-full bg-amber-400 inline-block" />
+                      <span>INITIALIZING MICROPHONE...</span>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              </>
+            )}
           </div>
         )}
 
