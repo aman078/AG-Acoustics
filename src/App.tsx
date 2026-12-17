@@ -127,6 +127,27 @@ export const App: React.FC = () => {
   const [activeTab, setActiveTab] = useState<ActiveTab>('tuner');
   const [globalTanpuraPlaying, setGlobalTanpuraPlaying] = useState<boolean>(() => tanpura.getIsPlaying());
 
+  const scrollToTop = useCallback(() => {
+    try {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
+    } catch {}
+  }, []);
+
+  const handleSelectTab = useCallback((tab: ActiveTab) => {
+    setActiveTab(tab);
+    scrollToTop();
+    requestAnimationFrame(scrollToTop);
+  }, [scrollToTop]);
+
+  // Ensure any activeTab change (including Android back button or modal close) starts cleanly at the top
+  useEffect(() => {
+    scrollToTop();
+    const raf = requestAnimationFrame(scrollToTop);
+    return () => cancelAnimationFrame(raf);
+  }, [activeTab, scrollToTop]);
+
   useEffect(() => {
     const unsub = tanpura.subscribe((_step, playing) => {
       setGlobalTanpuraPlaying(playing);
@@ -733,7 +754,7 @@ export const App: React.FC = () => {
             </div>
             <div className="flex items-center gap-2 shrink-0">
               <button
-                onClick={() => setActiveTab('rasa')}
+                onClick={() => handleSelectTab('rasa')}
                 className="px-2.5 py-1 rounded-xl bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-800 text-[11px] font-mono font-bold text-slate-800 dark:text-slate-200 hover:text-[#f15a24] transition cursor-pointer"
               >
                 Open Rasa
@@ -1071,7 +1092,7 @@ export const App: React.FC = () => {
         <div className="max-w-md mx-auto grid grid-cols-5 gap-1 sm:gap-2">
           {/* 1. Tuner */}
           <button
-            onClick={() => setActiveTab('tuner')}
+            onClick={() => handleSelectTab('tuner')}
             className={`flex flex-col items-center justify-center py-1.5 px-1 sm:px-2 rounded-2xl transition cursor-pointer ${
               activeTab === 'tuner'
                 ? 'bg-[#f15a24]/15 text-[#f15a24] dark:text-[#ff7a45] border border-[#f15a24]/40 shadow-[0_0_15px_rgba(241,90,36,0.25)]'
@@ -1087,7 +1108,7 @@ export const App: React.FC = () => {
             onClick={() => {
               stopListening();
               stopToneDrone();
-              setActiveTab('songs');
+              handleSelectTab('songs');
             }}
             className={`flex flex-col items-center justify-center py-1.5 px-1 sm:px-2 rounded-2xl transition cursor-pointer ${
               activeTab === 'songs'
@@ -1104,7 +1125,7 @@ export const App: React.FC = () => {
             onClick={() => {
               stopListening();
               stopToneDrone();
-              setActiveTab('metronome');
+              handleSelectTab('metronome');
             }}
             className={`flex flex-col items-center justify-center py-1.5 px-1 sm:px-2 rounded-2xl transition cursor-pointer ${
               activeTab === 'metronome'
@@ -1121,7 +1142,7 @@ export const App: React.FC = () => {
             onClick={() => {
               stopListening();
               stopToneDrone();
-              setActiveTab('chords');
+              handleSelectTab('chords');
             }}
             className={`flex flex-col items-center justify-center py-1.5 px-1 sm:px-2 rounded-2xl transition cursor-pointer ${
               activeTab === 'chords'
@@ -1138,7 +1159,7 @@ export const App: React.FC = () => {
             onClick={() => {
               stopListening();
               stopToneDrone();
-              setActiveTab('rasa');
+              handleSelectTab('rasa');
             }}
             className={`flex flex-col items-center justify-center py-1.5 px-1 sm:px-2 rounded-2xl transition cursor-pointer ${
               activeTab === 'rasa'
