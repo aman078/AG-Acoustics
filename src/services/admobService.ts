@@ -14,14 +14,22 @@ export const BANNER_HEIGHT_PX = 50;
 let webObserverInitialized = false;
 let webMutationObserver: MutationObserver | null = null;
 let webResizeListener: (() => void) | null = null;
+let webCheckTimer: any = null;
 let lastDetectedWebAdHeight = 0;
+let lastAppliedBannerCssHeight: number | null = null;
 
 function setBannerHeightCss(heightPx: number) {
   try {
-    document.documentElement.style.setProperty('--admob-banner-height', `${heightPx}px`);
-    if (heightPx > 0) {
+    const normalized = Math.max(0, Math.round(heightPx));
+    if (lastAppliedBannerCssHeight !== normalized) {
+      lastAppliedBannerCssHeight = normalized;
+      document.documentElement.style.setProperty('--admob-banner-height', `${normalized}px`);
+    }
+
+    const hasClass = document.body.classList.contains('has-admob-banner');
+    if (normalized > 0 && !hasClass) {
       document.body.classList.add('has-admob-banner');
-    } else {
+    } else if (normalized === 0 && hasClass) {
       document.body.classList.remove('has-admob-banner');
     }
   } catch {}
@@ -91,6 +99,7 @@ export function initWebAdSenseProtection(): void {
 
   const checkWebAds = () => {
     if (document.body.classList.contains('hide-web-ads')) {
+      lastDetectedWebAdHeight = 0;
       setBannerHeightCss(0);
       return;
     }
@@ -105,24 +114,30 @@ export function initWebAdSenseProtection(): void {
     }
   };
 
+  const scheduleWebAdCheck = () => {
+    if (webCheckTimer) return;
+    webCheckTimer = setTimeout(() => {
+      webCheckTimer = null;
+      checkWebAds();
+    }, 150);
+  };
+
   // Run initial check
   checkWebAds();
 
-  // Observe DOM additions/style mutations for Google auto-placed anchor ads
+  // Observe DOM additions (throttled) for Google auto-placed anchor ads without causing microtask loops
   try {
     webMutationObserver = new MutationObserver(() => {
-      checkWebAds();
+      scheduleWebAdCheck();
     });
     webMutationObserver.observe(document.body, {
       childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['style', 'class']
+      subtree: true
     });
   } catch {}
 
   // Also listen for resize / orientation change events
-  webResizeListener = () => checkWebAds();
+  webResizeListener = () => scheduleWebAdCheck();
   window.addEventListener('resize', webResizeListener, { passive: true });
 }
 
@@ -208,7 +223,10 @@ export async function hideBottomBanner(): Promise<void> {
   } else {
     // Web Google AdSense auto-shielding
     try {
-      document.body.classList.add('hide-web-ads');
+      if (!document.body.classList.contains('hide-web-ads')) {
+        document.body.classList.add('hide-web-ads');
+      }
+      lastDetectedWebAdHeight = 0;
       setBannerHeightCss(0);
     } catch {}
   }
@@ -231,8 +249,11 @@ export async function resumeBottomBanner(): Promise<void> {
   } else {
     // Web Google AdSense auto-restoration
     try {
-      document.body.classList.remove('hide-web-ads');
+      if (document.body.classList.contains('hide-web-ads')) {
+        document.body.classList.remove('hide-web-ads');
+      }
       const detectedHeight = measureWebBottomAnchorAd();
+      lastDetectedWebAdHeight = detectedHeight;
       setBannerHeightCss(detectedHeight);
     } catch {}
   }
