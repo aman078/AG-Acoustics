@@ -1,1 +1,0 @@
-import{h as e}from"./index-D-7ARiGL.js";var t=class extends e{async show(e){}async hide(e){}};export{t as SplashScreenWeb};

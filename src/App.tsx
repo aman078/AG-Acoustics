@@ -912,6 +912,7 @@ export const App: React.FC = () => {
             <div className="w-full grid grid-cols-3 gap-1 p-1 rounded-2xl bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] shadow-xs">
               <button
                 onClick={() => setTunerMode('studio')}
+                style={tunerMode === 'studio' ? { color: '#ffffff' } : undefined}
                 className={`py-2.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold font-mono transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   tunerMode === 'studio'
                     ? 'bg-[#f15a24] text-white shadow-md font-extrabold'
@@ -923,9 +924,10 @@ export const App: React.FC = () => {
               </button>
               <button
                 onClick={() => setTunerMode('strobe')}
+                style={tunerMode === 'strobe' ? { color: '#ffffff' } : undefined}
                 className={`py-2.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold font-mono transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   tunerMode === 'strobe'
-                    ? 'bg-cyan-500 text-black shadow-md font-extrabold'
+                    ? 'bg-[#f15a24] text-white shadow-md font-extrabold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.04]'
                 }`}
               >
@@ -934,9 +936,10 @@ export const App: React.FC = () => {
               </button>
               <button
                 onClick={() => setTunerMode('melody')}
+                style={tunerMode === 'melody' ? { color: '#ffffff' } : undefined}
                 className={`py-2.5 px-2 sm:px-3 rounded-xl text-[11px] sm:text-xs font-bold font-mono transition-all flex items-center justify-center gap-1.5 cursor-pointer ${
                   tunerMode === 'melody'
-                    ? 'bg-gradient-to-r from-[#f15a24] to-amber-500 text-white shadow-md font-extrabold'
+                    ? 'bg-[#f15a24] text-white shadow-md font-extrabold'
                     : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-white/[0.04]'
                 }`}
               >
