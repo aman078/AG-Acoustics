@@ -1,4 +1,5 @@
 import { RAGAS_DATABASE, SEMITONES_MAP } from '../data/ragas';
+import { calculateSmartCapo, transposeChord, CapoRecommendation } from '../data/popularSongs';
 import { getSharedAudioContext } from './audioContext';
 
 const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
@@ -50,11 +51,33 @@ export interface CapturedNote {
   durationMs: number;
 }
 
+export interface ChordBarSuggestion {
+  chord: string;
+  roman: string;
+  startMs: number;
+  durationMs: number;
+  noteNames: string[];
+}
+
+export interface SongHarmonyAnalysis {
+  keyRoot: string;
+  mode: 'Major' | 'Minor';
+  displayKey: string;
+  relativeKey: string;
+  chords: ChordBarSuggestion[];
+  uniqueChords: string[];
+  capo: CapoRecommendation | null;
+  capoChords: string[];
+}
+
 export interface SavedMelodyIdea {
   id: string;
   title: string;
   createdAt: number;
   rootKey: string;
+  keyLabel?: string;
+  chords?: string[];
+  hasAudio?: boolean;
   notes: CapturedNote[];
 }
 
@@ -372,16 +395,205 @@ export function playSingleMelodyNote(freq: number, durationSec = 0.45) {
 }
 
 /**
- * Plays back a captured sequence of notes cleanly for ear-training verification.
+ * Infers exact Song Key (Major/Minor) and a playable diatonic Guitar Chord progression
+ * synced to the melodic phrases of the hummed recording, plus Smart Capo open shapes.
+ */
+export function detectSongKeyAndChords(
+  notes: CapturedNote[],
+  preferredRootKey?: string
+): SongHarmonyAnalysis | null {
+  if (!notes.length) return null;
+
+  const durationByPc = new Array<number>(12).fill(0);
+  let totalDur = 0;
+  notes.forEach((n) => {
+    const dur = Math.max(80, n.durationMs);
+    durationByPc[n.pitchClass] += dur;
+    totalDur += dur;
+  });
+  if (totalDur <= 0) return null;
+
+  const firstPc = notes[0].pitchClass;
+  const lastPc = notes[notes.length - 1].pitchClass;
+
+  const MAJOR_SCALE = [0, 2, 4, 5, 7, 9, 11];
+  const MAJOR_TRIAD = [0, 4, 7];
+  const MINOR_SCALE = [0, 2, 3, 5, 7, 8, 10];
+  const MINOR_TRIAD = [0, 3, 7];
+
+  let bestRootIdx = 0;
+  let bestMode: 'Major' | 'Minor' = 'Major';
+  let bestKeyScore = -Infinity;
+
+  for (let root = 0; root < 12; root++) {
+    for (const mode of ['Major', 'Minor'] as const) {
+      const scaleSet = new Set((mode === 'Major' ? MAJOR_SCALE : MINOR_SCALE).map((i) => (root + i) % 12));
+      const triadSet = new Set((mode === 'Major' ? MAJOR_TRIAD : MINOR_TRIAD).map((i) => (root + i) % 12));
+
+      let scaleDur = 0;
+      let triadDur = 0;
+      for (let pc = 0; pc < 12; pc++) {
+        if (scaleSet.has(pc)) scaleDur += durationByPc[pc];
+        if (triadSet.has(pc)) triadDur += durationByPc[pc];
+      }
+
+      const fifthPc = (root + 7) % 12;
+      let cadenceBonus = 0;
+      if (lastPc === root) cadenceBonus += 0.14;
+      else if (lastPc === fifthPc) cadenceBonus += 0.06;
+      if (firstPc === root) cadenceBonus += 0.06;
+      else if (firstPc === fifthPc) cadenceBonus += 0.03;
+
+      // Gentle tie-breaker if user picked a matching root key manually
+      let userRootBonus = 0;
+      if (preferredRootKey && NOTE_NAMES[root] === preferredRootKey) {
+        userRootBonus = 0.04;
+      }
+
+      const score = (scaleDur / totalDur) * 0.65 + (triadDur / totalDur) * 0.25 + cadenceBonus + userRootBonus;
+      if (score > bestKeyScore) {
+        bestKeyScore = score;
+        bestRootIdx = root;
+        bestMode = mode;
+      }
+    }
+  }
+
+  const keyRoot = NOTE_NAMES[bestRootIdx];
+  const displayKey = `${keyRoot} ${bestMode}`;
+  const relativeIdx = bestMode === 'Major' ? (bestRootIdx + 9) % 12 : (bestRootIdx + 3) % 12;
+  const relativeKey = `${NOTE_NAMES[relativeIdx]} ${bestMode === 'Major' ? 'Minor' : 'Major'}`;
+
+  // Build 6 primary diatonic chords in the detected key
+  const diatonicChords =
+    bestMode === 'Major'
+      ? [
+          { roman: 'I', chord: NOTE_NAMES[bestRootIdx], tones: [0, 4, 7].map((i) => (bestRootIdx + i) % 12) },
+          { roman: 'ii', chord: `${NOTE_NAMES[(bestRootIdx + 2) % 12]}m`, tones: [2, 5, 9].map((i) => (bestRootIdx + i) % 12) },
+          { roman: 'iii', chord: `${NOTE_NAMES[(bestRootIdx + 4) % 12]}m`, tones: [4, 7, 11].map((i) => (bestRootIdx + i) % 12) },
+          { roman: 'IV', chord: NOTE_NAMES[(bestRootIdx + 5) % 12], tones: [5, 9, 0].map((i) => (bestRootIdx + i) % 12) },
+          { roman: 'V', chord: NOTE_NAMES[(bestRootIdx + 7) % 12], tones: [7, 11, 2].map((i) => (bestRootIdx + i) % 12) },
+          { roman: 'vi', chord: `${NOTE_NAMES[(bestRootIdx + 9) % 12]}m`, tones: [9, 0, 4].map((i) => (bestRootIdx + i) % 12) },
+        ]
+      : [
+          { roman: 'i', chord: `${NOTE_NAMES[bestRootIdx]}m`, tones: [0, 3, 7].map((i) => (bestRootIdx + i) % 12) },
+          { roman: 'III', chord: NOTE_NAMES[(bestRootIdx + 3) % 12], tones: [3, 7, 10].map((i) => (bestRootIdx + i) % 12) },
+          { roman: 'iv', chord: `${NOTE_NAMES[(bestRootIdx + 5) % 12]}m`, tones: [5, 8, 0].map((i) => (bestRootIdx + i) % 12) },
+          { roman: 'v', chord: `${NOTE_NAMES[(bestRootIdx + 7) % 12]}m`, tones: [7, 10, 2].map((i) => (bestRootIdx + i) % 12) },
+          { roman: 'VI', chord: NOTE_NAMES[(bestRootIdx + 8) % 12], tones: [8, 0, 3].map((i) => (bestRootIdx + i) % 12) },
+          { roman: 'VII', chord: NOTE_NAMES[(bestRootIdx + 10) % 12], tones: [10, 2, 5].map((i) => (bestRootIdx + i) % 12) },
+        ];
+
+  // Segment melody into musical phrase bars (splitting on rest >= 320ms or span >= 1750ms)
+  const bars: CapturedNote[][] = [];
+  let currBar: CapturedNote[] = [];
+  for (let i = 0; i < notes.length; i++) {
+    const n = notes[i];
+    if (currBar.length === 0) {
+      currBar.push(n);
+      continue;
+    }
+    const prev = currBar[currBar.length - 1];
+    const gap = n.startMs - (prev.startMs + prev.durationMs);
+    const barSpan = n.startMs - currBar[0].startMs;
+    if ((gap >= 320 || barSpan >= 1750) && currBar.length >= 1) {
+      bars.push(currBar);
+      currBar = [n];
+    } else {
+      currBar.push(n);
+    }
+  }
+  if (currBar.length > 0) {
+    if (bars.length > 0 && currBar.length === 1 && currBar[0].durationMs < 200) {
+      bars[bars.length - 1].push(currBar[0]);
+    } else {
+      bars.push(currBar);
+    }
+  }
+
+  let prevChord = '';
+  const chordBars: ChordBarSuggestion[] = bars.map((barNotes, barIdx) => {
+    const isEdgeBar = barIdx === 0 || barIdx === bars.length - 1;
+    let bestChord = diatonicChords[0];
+    let bestScore = -Infinity;
+
+    for (let cIdx = 0; cIdx < diatonicChords.length; cIdx++) {
+      const candidate = diatonicChords[cIdx];
+      let score = 0;
+
+      for (const n of barNotes) {
+        const w = Math.max(0.2, n.durationMs / 400);
+        if (n.pitchClass === candidate.tones[0]) score += 3.0 * w;
+        else if (n.pitchClass === candidate.tones[1]) score += 2.3 * w;
+        else if (n.pitchClass === candidate.tones[2]) score += 2.0 * w;
+        else if (n.pitchClass === (candidate.tones[0] + 1) % 12 && n.durationMs >= 160) score -= 1.2 * w;
+        else score += 0.4 * w;
+      }
+
+      // Natural tonic anchor on opening/ending phrase & slight encouragement for harmonic movement
+      if (isEdgeBar && cIdx === 0) score += 0.65;
+      if (bars.length > 1 && candidate.chord !== prevChord) score += 0.25;
+
+      if (score > bestScore) {
+        bestScore = score;
+        bestChord = candidate;
+      }
+    }
+
+    prevChord = bestChord.chord;
+    const barStart = barNotes[0].startMs;
+    const lastN = barNotes[barNotes.length - 1];
+    const barDur = Math.max(400, lastN.startMs + lastN.durationMs - barStart);
+
+    return {
+      chord: bestChord.chord,
+      roman: bestChord.roman,
+      startMs: barStart,
+      durationMs: barDur,
+      noteNames: Array.from(new Set(barNotes.map((bn) => bn.noteName))),
+    };
+  });
+
+  const uniqueChords: string[] = [];
+  for (const b of chordBars) {
+    if (!uniqueChords.includes(b.chord)) uniqueChords.push(b.chord);
+  }
+
+  const capoKeyArg = bestMode === 'Minor' ? `${keyRoot}m` : keyRoot;
+  const capo = calculateSmartCapo(capoKeyArg, 0);
+  const capoChords =
+    capo && capo.fret > 0
+      ? uniqueChords.map((ch) => transposeChord(ch, -capo.fret))
+      : uniqueChords;
+
+  return {
+    keyRoot,
+    mode: bestMode,
+    displayKey,
+    relativeKey,
+    chords: chordBars,
+    uniqueChords,
+    capo,
+    capoChords,
+  };
+}
+
+/**
+ * Plays back a captured sequence of notes cleanly for ear-training verification,
+ * optionally strumming suggested guitar chords underneath each phrase.
  * Returns a cancel function to stop playback immediately.
  */
 export function playCapturedMelody(
   notes: CapturedNote[],
   speedMultiplier = 1,
-  onStep: (index: number | null) => void
+  onStep: (index: number | null) => void,
+  chords?: ChordBarSuggestion[],
+  onChordStep?: (barIndex: number | null) => void,
+  strumChordFn?: (chordName: string) => void
 ): () => void {
   if (!notes.length) {
     onStep(null);
+    onChordStep?.(null);
     return () => {};
   }
 
@@ -390,6 +602,17 @@ export function playCapturedMelody(
   const speed = Math.max(0.5, Math.min(2, speedMultiplier));
 
   let maxEndMs = 0;
+
+  if (chords && chords.length > 0 && strumChordFn) {
+    chords.forEach((bar, bIdx) => {
+      const offsetMs = Math.max(0, (bar.startMs - baseStartMs) / speed);
+      const t = setTimeout(() => {
+        onChordStep?.(bIdx);
+        strumChordFn(bar.chord);
+      }, offsetMs);
+      timers.push(t);
+    });
+  }
 
   notes.forEach((n, idx) => {
     const offsetMs = Math.max(0, (n.startMs - baseStartMs) / speed);
@@ -406,11 +629,13 @@ export function playCapturedMelody(
 
   const endTimer = setTimeout(() => {
     onStep(null);
-  }, maxEndMs + 120);
+    onChordStep?.(null);
+  }, maxEndMs + 160);
   timers.push(endTimer);
 
   return () => {
     timers.forEach((t) => clearTimeout(t));
     onStep(null);
+    onChordStep?.(null);
   };
 }
