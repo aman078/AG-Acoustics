@@ -125,6 +125,7 @@ export const App: React.FC = () => {
 
   // Navigation Dock
   const [activeTab, setActiveTab] = useState<ActiveTab>('tuner');
+  const [isHandbookExpanded, setIsHandbookExpanded] = useState<boolean>(false);
   const [globalTanpuraPlaying, setGlobalTanpuraPlaying] = useState<boolean>(() => tanpura.getIsPlaying());
 
   const scrollToTop = useCallback(() => {
@@ -133,6 +134,13 @@ export const App: React.FC = () => {
       document.documentElement.scrollTop = 0;
       document.body.scrollTop = 0;
     } catch {}
+  }, []);
+
+  const handleOpenHandbook = useCallback(() => {
+    setIsHandbookExpanded(true);
+    requestAnimationFrame(() => {
+      document.getElementById('musician-guide')?.scrollIntoView({ behavior: 'smooth' });
+    });
   }, []);
 
   const handleSelectTab = useCallback((tab: ActiveTab) => {
@@ -638,26 +646,23 @@ export const App: React.FC = () => {
 
   return (
     <div 
-      className="min-h-screen min-h-[100dvh] bg-[#07090E] text-slate-100 flex flex-col justify-between selection:bg-[#f15a24] selection:text-white font-sans"
-      style={{
-        paddingBottom: 'calc(max(80px, calc(5rem + env(safe-area-inset-bottom, 0px))) + var(--admob-banner-height, 0px))'
-      }}
+      className="min-h-screen min-h-[100dvh] bg-[#07090E] text-slate-100 flex flex-col justify-between selection:bg-[#f15a24] selection:text-white font-sans pb-[calc(max(80px,calc(5rem+env(safe-area-inset-bottom,0px)))+var(--admob-banner-height,0px))] md:pb-8"
     >
-      {/* Top Studio Navbar with iOS Notch Safe-Area Inset */}
+      {/* Top Studio Navbar with iOS Notch Safe-Area Inset & Desktop Top Navigation */}
       <header className="border-b border-white/[0.08] bg-[#0A0D15]/90 backdrop-blur-xl sticky top-0 z-40 px-4 pt-[max(12px,env(safe-area-inset-top,0px))] pb-3">
-        <div className="max-w-4xl mx-auto flex items-center justify-between gap-3">
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-2 sm:gap-3">
           {/* Brand Identity with Zostel Orange Accent */}
-          <div className="flex items-center gap-3">
+          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
             <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#f15a24] via-amber-500 to-orange-400 p-0.5 flex items-center justify-center shadow-[0_0_20px_rgba(241,90,36,0.35)] shrink-0">
               <div className="w-full h-full bg-[#07090E] rounded-[10px] flex items-center justify-center">
                 <Guitar className="w-5 h-5 text-[#f15a24]" />
               </div>
             </div>
             <div>
-              <div className="text-sm font-extrabold tracking-tight flex items-center gap-2">
+              <div className="text-sm font-extrabold tracking-tight flex items-center gap-1.5 sm:gap-2">
                 <span className="text-white">AGSOFT</span>
                 <span className="text-[#f15a24] tracking-wider font-black">ACOUSTICS</span>
-                <span className="hidden sm:inline-block text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-white/[0.06] text-slate-300 border border-white/[0.08]">
+                <span className="hidden xl:inline-block text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-white/[0.06] text-slate-300 border border-white/[0.08]">
                   STUDIO SUITE
                 </span>
               </div>
@@ -674,9 +679,45 @@ export const App: React.FC = () => {
             </div>
           </div>
 
-          {/* Header Controls: Tuning Preset + Dual Engine Switch */}
-          <div className="flex items-center gap-2 shrink-0">
-            {/* Theme Toggle: Clean Studio Light vs Stage Dark */}
+          {/* Desktop / Laptop Top Navigation Bar (Instant Discovery of All 5 Studios) */}
+          <div className="hidden md:flex items-center gap-1 p-1 rounded-2xl bg-slate-100 dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08]">
+            {(
+              [
+                { id: 'tuner', label: 'Tuner', Icon: Guitar },
+                { id: 'songs', label: 'Songs', Icon: Music },
+                { id: 'metronome', label: 'Metronome', Icon: Clock },
+                { id: 'chords', label: 'Chords', Icon: BookOpen },
+                { id: 'rasa', label: 'Rasa', Icon: Waves },
+              ] as const
+            ).map(({ id, label, Icon }) => {
+              const isActive = activeTab === id;
+              return (
+                <button
+                  key={id}
+                  onClick={() => {
+                    if (id !== 'tuner') {
+                      stopListening();
+                      stopToneDrone();
+                    }
+                    handleSelectTab(id);
+                  }}
+                  style={isActive ? { color: '#ffffff' } : undefined}
+                  className={`px-2.5 lg:px-3 py-1.5 rounded-xl text-xs font-bold font-mono flex items-center gap-1.5 transition cursor-pointer ${
+                    isActive
+                      ? 'bg-[#f15a24] text-white shadow-sm'
+                      : 'text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-white/70 dark:hover:bg-white/[0.06]'
+                  }`}
+                >
+                  <Icon className="w-3.5 h-3.5 shrink-0" />
+                  <span>{label}</span>
+                </button>
+              );
+            })}
+          </div>
+
+          {/* Header Controls: Theme, Handbook, Install, Tuning */}
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Theme Toggle: Studio Light vs Stage Dark */}
             <button
               onClick={() => setTheme(theme === 'clean' ? 'dark' : 'clean')}
               className={`p-2 rounded-xl border transition cursor-pointer flex items-center gap-1.5 text-xs font-bold min-h-[36px] ${
@@ -684,21 +725,21 @@ export const App: React.FC = () => {
                   ? 'bg-amber-100 text-amber-900 border-amber-300 hover:bg-amber-200'
                   : 'bg-white/[0.04] text-slate-300 border-white/[0.08] hover:bg-white/[0.08]'
               }`}
-              title={theme === 'clean' ? 'Switch to Stage Dark Mode' : 'Switch to Clean Light Mode'}
+              title={theme === 'clean' ? 'Switch to Dark Mode' : 'Switch to Light Mode'}
             >
               {theme === 'clean' ? <Sun className="w-4 h-4 text-amber-600" /> : <Moon className="w-4 h-4 text-cyan-400" />}
-              <span className="hidden sm:inline">{theme === 'clean' ? 'CLEAN' : 'DARK'}</span>
+              <span className="hidden xl:inline">{theme === 'clean' ? 'LIGHT' : 'DARK'}</span>
             </button>
 
-            {/* Musician Guide & Theory Link */}
-            <a
-              href="#musician-guide"
+            {/* Musician Guide & Theory Link (Auto-expands & Smooth-scrolls) */}
+            <button
+              onClick={handleOpenHandbook}
               className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.1] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 font-medium text-xs flex items-center gap-1.5 transition cursor-pointer min-h-[36px]"
-              title="Musician Handbook & Privacy Policy"
+              title="Open Musician Handbook & Privacy Policy"
             >
               <BookOpen className="w-3.5 h-3.5 text-[#f15a24]" />
-              <span className="hidden sm:inline">Handbook</span>
-            </a>
+              <span className="hidden lg:inline">Handbook</span>
+            </button>
 
             {/* Single, Direct 1-Click Install App Button */}
             {!isInstalled && (
@@ -708,7 +749,7 @@ export const App: React.FC = () => {
                 title="Add to Home Screen / Install App"
               >
                 <Download className="w-3.5 h-3.5 text-[#f15a24]" />
-                <span className="hidden sm:inline">Install</span>
+                <span className="hidden xl:inline">Install</span>
               </button>
             )}
 
@@ -1079,11 +1120,14 @@ export const App: React.FC = () => {
       <WebAdBanner />
 
       {/* Educational Musician Handbook & Legal Compliance for Web & AdSense */}
-      <MusicianGuide />
+      <MusicianGuide
+        isExpanded={isHandbookExpanded}
+        onToggleExpanded={() => setIsHandbookExpanded((prev) => !prev)}
+      />
 
-      {/* Persistent Bottom Glass Dock Navigation with iOS Home-Indicator Safe-Area Inset */}
+      {/* Persistent Bottom Glass Dock Navigation (Mobile Only — Desktop uses Top Navbar) */}
       <nav 
-        className="fixed bottom-0 left-0 right-0 z-50 border-t border-white/[0.08] bg-[#0A0D15]/95 backdrop-blur-2xl px-2 sm:px-4 pt-2 pb-[max(10px,env(safe-area-inset-bottom,0px))]"
+        className="md:hidden fixed bottom-0 left-0 right-0 z-50 border-t border-white/[0.08] bg-[#0A0D15]/95 backdrop-blur-2xl px-2 sm:px-4 pt-2 pb-[max(10px,env(safe-area-inset-bottom,0px))]"
         style={{
           bottom: 'var(--admob-banner-height, 0px)',
           transition: 'bottom 0.25s cubic-bezier(0.16, 1, 0.3, 1)'
