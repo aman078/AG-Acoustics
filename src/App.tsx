@@ -894,7 +894,7 @@ export const App: React.FC = () => {
       )}
 
       {/* Main App Body Depending on Publisher Route OR Active Tab */}
-      <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-4 flex flex-col items-center justify-start">
+      <main className={`flex-1 ${activeTab === 'chords' && !activePublisherPage ? 'max-w-6xl' : 'max-w-4xl'} w-full mx-auto px-4 py-4 flex flex-col items-center justify-start`}>
         {activePublisherPage ? (
           <React.Suspense fallback={<ViewLoadingFallback />}>
             <PublisherPages
@@ -1192,7 +1192,7 @@ export const App: React.FC = () => {
 
           {/* TAB 4: CHORD DICTIONARY */}
           {activeTab === 'chords' && (
-            <div className="w-full h-[calc(100dvh-13.5rem-var(--admob-banner-height,0px))] min-h-[420px] flex flex-col">
+            <div className="w-full h-[calc(100dvh-13.5rem-var(--admob-banner-height,0px))] min-h-[420px] md:h-auto md:min-h-0 flex flex-col">
               <ChordLibraryModal
                 isOpen={true}
                 isEmbedded={true}

@@ -469,9 +469,9 @@ export const ChordLibraryModal: React.FC<ChordLibraryModalProps> = ({
   };
 
   const content = (
-    <div className={`relative w-full ${isEmbedded ? 'max-w-4xl h-full' : 'max-w-4xl max-h-[90vh]'} bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-6 shadow-2xl flex flex-col overflow-hidden transition-all`}>
+    <div className={`relative w-full ${isEmbedded ? 'max-w-6xl h-full md:h-auto overflow-hidden md:overflow-visible' : 'max-w-6xl max-h-[90vh] overflow-hidden'} bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-3xl p-4 sm:p-5 shadow-2xl flex flex-col transition-all`}>
       {/* Header */}
-      <div className="flex items-center justify-between pb-3 sm:pb-4 border-b border-slate-200 dark:border-slate-800 shrink-0">
+      <div className="flex items-center justify-between pb-2.5 sm:pb-3 border-b border-slate-200 dark:border-slate-800 shrink-0">
         <div>
           <h2 className="text-base sm:text-lg font-bold text-slate-900 dark:text-white flex items-center gap-2">
             <span>CHORD DICTIONARY</span>
@@ -494,7 +494,7 @@ export const ChordLibraryModal: React.FC<ChordLibraryModalProps> = ({
       </div>
 
       {/* Filter Controls Bar */}
-      <div className="flex flex-col gap-2.5 my-3 shrink-0">
+      <div className="flex flex-col gap-2 my-2.5 shrink-0">
         {/* Search Input */}
         <div className="relative w-full">
           <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400" />
@@ -563,7 +563,7 @@ export const ChordLibraryModal: React.FC<ChordLibraryModalProps> = ({
       </div>
 
       {/* Chords Grid Area */}
-      <div className="flex-1 overflow-y-auto pr-1">
+      <div className={`flex-1 ${isEmbedded ? 'overflow-y-auto md:overflow-visible pr-1 md:pr-0' : 'overflow-y-auto pr-1'}`}>
         {filteredChords.length === 0 ? (
           <div className="flex flex-col items-center justify-center py-16 text-center text-slate-400 dark:text-slate-500">
             <Search className="w-8 h-8 mb-2 opacity-50" />
@@ -583,7 +583,7 @@ export const ChordLibraryModal: React.FC<ChordLibraryModalProps> = ({
             </button>
           </div>
         ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 gap-3.5">
+          <div className="grid grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4 gap-3.5">
             {filteredChords.map((chord) => {
               const voicings = getChordVoicings(chord.name);
               const activeVoicingIndex = selectedVoicingMap[chord.name] || 0;
@@ -598,7 +598,7 @@ export const ChordLibraryModal: React.FC<ChordLibraryModalProps> = ({
               return (
                 <div
                   key={chord.name}
-                  className="bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-3.5 flex flex-col items-center hover:border-slate-300 dark:hover:border-slate-700 transition shadow-xs"
+                  className="bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800/80 rounded-2xl p-3 flex flex-col items-center hover:border-slate-300 dark:hover:border-slate-700 transition shadow-xs"
                 >
                   {/* Top Chord Title & Strum Action */}
                   <div className="flex items-center justify-between w-full mb-1.5">
@@ -647,7 +647,7 @@ export const ChordLibraryModal: React.FC<ChordLibraryModalProps> = ({
                   )}
 
                   {/* Fretboard SVG (Accurately renders baseFret offsets & finger dots) */}
-                  <div className="w-36 h-44 flex items-center justify-center select-none relative">
+                  <div className="w-32 h-40 sm:w-36 sm:h-44 md:w-32 md:h-40 flex items-center justify-center select-none relative">
                     {/* Base Fret Badge when higher up neck */}
                     {baseFret > 1 && (
                       <span className="absolute top-3 left-0 text-[10px] font-mono font-bold text-[#f15a24] dark:text-[#ff7a45] bg-[#f15a24]/15 px-1 rounded">
@@ -766,7 +766,7 @@ export const ChordLibraryModal: React.FC<ChordLibraryModalProps> = ({
   );
 
   if (isEmbedded) {
-    return <div className="w-full h-full flex items-center justify-center p-2 sm:p-4">{content}</div>;
+    return <div className="w-full h-full md:h-auto flex items-center md:items-start justify-center p-2 sm:p-4 md:p-0">{content}</div>;
   }
 
   return (
