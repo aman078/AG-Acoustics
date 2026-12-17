@@ -29,8 +29,13 @@ self.addEventListener('activate', (event) => {
 self.addEventListener('fetch', (event) => {
   const url = new URL(event.request.url);
 
-  // 1. Never intercept backend API requests
-  if (url.pathname.startsWith('/api/')) {
+  // 1. Never intercept backend API or crawler verification files
+  if (
+    url.pathname.startsWith('/api/') ||
+    url.pathname === '/ads.txt' ||
+    url.pathname === '/robots.txt' ||
+    url.pathname === '/sitemap.xml'
+  ) {
     return;
   }
 

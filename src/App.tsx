@@ -31,9 +31,11 @@ import { HeadstockTuner } from './components/HeadstockTuner';
 import { checkForAppUpdate, AppUpdateInfo, CURRENT_APP_VERSION } from './services/updateService';
 import { MusicianGuide } from './components/MusicianGuide';
 import { App as CapApp } from '@capacitor/app';
+import { Capacitor } from '@capacitor/core';
 import { SplashScreen } from '@capacitor/splash-screen';
 import { initAdMob, hideBottomBanner, resumeBottomBanner } from './services/admobService';
 import { WebAdBanner } from './components/WebAdBanner';
+import type { PublisherPageId } from './components/PublisherPages';
 
 // High-Performance Dynamic Code-Splitting:
 // Heavy modals and tabs are lazy loaded to slash initial bundle size from ~544kB to ~120kB
@@ -43,8 +45,22 @@ const TuningModal = React.lazy(() => import('./components/TuningModal').then(m =
 const SongSearchModal = React.lazy(() => import('./components/SongSearchModal').then(m => ({ default: m.SongSearchModal })));
 const RasaView = React.lazy(() => import('./components/RasaView').then(m => ({ default: m.RasaView })));
 const MelodyStudio = React.lazy(() => import('./components/MelodyStudio').then(m => ({ default: m.MelodyStudio })));
+const PublisherPages = React.lazy(() => import('./components/PublisherPages').then(m => ({ default: m.PublisherPages })));
 const InstallModal = React.lazy(() => import('./components/InstallModal').then(m => ({ default: m.InstallModal })));
 const AutoUpdateModal = React.lazy(() => import('./components/AutoUpdateModal').then(m => ({ default: m.AutoUpdateModal })));
+
+const PUBLISHER_PATHS: Record<string, PublisherPageId> = {
+  '/guides': 'guides',
+  '/about': 'about',
+  '/privacy-policy': 'privacy-policy',
+  '/terms': 'terms',
+  '/contact': 'contact',
+};
+
+function getPublisherPageFromPath(pathname: string): PublisherPageId | null {
+  const clean = pathname.replace(/\/+$/, '') || '/';
+  return PUBLISHER_PATHS[clean] || null;
+}
 
 const ViewLoadingFallback: React.FC = () => (
   <div className="flex-1 flex flex-col items-center justify-center p-8 text-center text-slate-500 min-h-[300px]">
@@ -123,9 +139,11 @@ export const App: React.FC = () => {
     }
   }, [theme]);
 
-  // Navigation Dock
+  // Navigation Dock & Publisher Pages
   const [activeTab, setActiveTab] = useState<ActiveTab>('tuner');
-  const [isHandbookExpanded, setIsHandbookExpanded] = useState<boolean>(false);
+  const [activePublisherPage, setActivePublisherPage] = useState<PublisherPageId | null>(() =>
+    getPublisherPageFromPath(typeof window !== 'undefined' ? window.location.pathname : '/')
+  );
   const [globalTanpuraPlaying, setGlobalTanpuraPlaying] = useState<boolean>(() => tanpura.getIsPlaying());
 
   const scrollToTop = useCallback(() => {
@@ -136,25 +154,55 @@ export const App: React.FC = () => {
     } catch {}
   }, []);
 
+  const navigatePublisherPage = useCallback((page: PublisherPageId | null) => {
+    setActivePublisherPage(page);
+    if (!Capacitor.isNativePlatform()) {
+      try {
+        const targetPath = page ? `/${page}` : '/';
+        if (window.location.pathname !== targetPath) {
+          window.history.pushState({}, '', targetPath);
+        }
+      } catch {}
+    }
+    scrollToTop();
+    requestAnimationFrame(scrollToTop);
+  }, [scrollToTop]);
+
   const handleOpenHandbook = useCallback(() => {
-    setIsHandbookExpanded(true);
-    requestAnimationFrame(() => {
-      document.getElementById('musician-guide')?.scrollIntoView({ behavior: 'smooth' });
-    });
-  }, []);
+    navigatePublisherPage('guides');
+  }, [navigatePublisherPage]);
 
   const handleSelectTab = useCallback((tab: ActiveTab) => {
+    setActivePublisherPage(null);
+    if (!Capacitor.isNativePlatform()) {
+      try {
+        if (window.location.pathname !== '/') {
+          window.history.pushState({}, '', '/');
+        }
+      } catch {}
+    }
     setActiveTab(tab);
     scrollToTop();
     requestAnimationFrame(scrollToTop);
   }, [scrollToTop]);
 
-  // Ensure any activeTab change (including Android back button or modal close) starts cleanly at the top
+  // Browser back/forward navigation support for publisher routes
+  useEffect(() => {
+    if (Capacitor.isNativePlatform()) return;
+    const handlePopState = () => {
+      setActivePublisherPage(getPublisherPageFromPath(window.location.pathname));
+      scrollToTop();
+    };
+    window.addEventListener('popstate', handlePopState);
+    return () => window.removeEventListener('popstate', handlePopState);
+  }, [scrollToTop]);
+
+  // Ensure any activeTab change starts cleanly at the top
   useEffect(() => {
     scrollToTop();
     const raf = requestAnimationFrame(scrollToTop);
     return () => cancelAnimationFrame(raf);
-  }, [activeTab, scrollToTop]);
+  }, [activeTab, activePublisherPage, scrollToTop]);
 
   useEffect(() => {
     const unsub = tanpura.subscribe((_step, playing) => {
@@ -285,15 +333,21 @@ export const App: React.FC = () => {
   const [isInstalled, setIsInstalled] = useState<boolean>(false);
   const [isSongOpen, setIsSongOpen] = useState<boolean>(false);
 
-  // Auto-hide native AdMob banner when full-screen song sheet or dialog modals are active, restoring on close
+  // Auto-hide native AdMob banner when full-screen song sheet or dialog modals are active, restoring on close.
+  // On Web, also suppress Auto Ads on utility-only views without editorial publisher content.
   const isAnyModalActive = isSongOpen || isTuningModalOpen || isInstallModalOpen || isUpdateModalOpen;
+  const isWebUtilityOnlyScreen =
+    !Capacitor.isNativePlatform() &&
+    !activePublisherPage &&
+    (activeTab !== 'tuner' || tunerMode === 'melody');
+
   useEffect(() => {
-    if (isAnyModalActive) {
+    if (isAnyModalActive || isWebUtilityOnlyScreen) {
       hideBottomBanner();
     } else {
       resumeBottomBanner();
     }
-  }, [isAnyModalActive]);
+  }, [isAnyModalActive, isWebUtilityOnlyScreen]);
 
   // Android Hardware & Gesture Back Button Handling
   useEffect(() => {
@@ -384,13 +438,19 @@ export const App: React.FC = () => {
   const lastChimeTimeRef = useRef<number>(0);
   const inTuneDurationRef = useRef<number>(0);
   const activeTabRef = useRef<ActiveTab>(activeTab);
+  const activePublisherPageRef = useRef<PublisherPageId | null>(activePublisherPage);
   const tunerModeRef = useRef<'studio' | 'strobe' | 'melody'>(tunerMode);
   const isStartingMicRef = useRef<boolean>(false);
 
   // Start / Stop Microphone Stream
   const startListening = async () => {
     // Safety check: Only acquire mic if user is genuinely on Tuner tab in Needle or Strobe mode
-    if (activeTabRef.current !== 'tuner' || tunerModeRef.current === 'melody' || isSongOpen) return;
+    if (
+      activePublisherPageRef.current !== null ||
+      activeTabRef.current !== 'tuner' ||
+      tunerModeRef.current === 'melody' ||
+      isSongOpen
+    ) return;
     if (isStartingMicRef.current) return;
     isStartingMicRef.current = true;
 
@@ -405,7 +465,12 @@ export const App: React.FC = () => {
       });
 
       // Post-await safety check: Re-read mutable refs because tab/mode may change while awaiting mic permission
-      if ((activeTabRef.current as string) !== 'tuner' || (tunerModeRef.current as string) === 'melody' || isSongOpen) {
+      if (
+        activePublisherPageRef.current !== null ||
+        (activeTabRef.current as string) !== 'tuner' ||
+        (tunerModeRef.current as string) === 'melody' ||
+        isSongOpen
+      ) {
         stream.getTracks().forEach((track) => {
           track.stop();
           track.enabled = false;
@@ -573,8 +638,9 @@ export const App: React.FC = () => {
   // Auto-start microphone immediately on launch & when on Tuner tab (Android, iOS, Web)
   useEffect(() => {
     activeTabRef.current = activeTab;
+    activePublisherPageRef.current = activePublisherPage;
     tunerModeRef.current = tunerMode;
-    if (activeTab === 'tuner' && tunerMode !== 'melody' && !isSongOpen && !isListening) {
+    if (!activePublisherPage && activeTab === 'tuner' && tunerMode !== 'melody' && !isSongOpen && !isListening) {
       startListening().catch(() => {});
     }
 
@@ -584,7 +650,13 @@ export const App: React.FC = () => {
       const target = e.target as HTMLElement | null;
       if (target?.closest('nav')) return;
 
-      if (activeTabRef.current === 'tuner' && tunerModeRef.current !== 'melody' && !isSongOpen && !isListening) {
+      if (
+        activePublisherPageRef.current === null &&
+        activeTabRef.current === 'tuner' &&
+        tunerModeRef.current !== 'melody' &&
+        !isSongOpen &&
+        !isListening
+      ) {
         startListening().catch(() => {});
       } else if (audioContextRef.current && audioContextRef.current.state === 'suspended') {
         audioContextRef.current.resume().catch(() => {});
@@ -600,27 +672,28 @@ export const App: React.FC = () => {
       window.removeEventListener('touchstart', handleAutoStartGesture);
       window.removeEventListener('pointerdown', handleAutoStartGesture);
     };
-  }, [activeTab, tunerMode, isSongOpen, isListening]);
+  }, [activeTab, activePublisherPage, tunerMode, isSongOpen, isListening]);
 
-  // Completely shut down tuner microphone & audio processing when leaving Tuner tab, opening a song, or switching to Hum-to-Notes
+  // Completely shut down tuner microphone & audio processing when leaving Tuner tab, opening a song/guide, or switching to Hum-to-Notes
   useEffect(() => {
     activeTabRef.current = activeTab;
+    activePublisherPageRef.current = activePublisherPage;
     tunerModeRef.current = tunerMode;
-    if (activeTab !== 'tuner' || tunerMode === 'melody' || isSongOpen) {
+    if (activePublisherPage !== null || activeTab !== 'tuner' || tunerMode === 'melody' || isSongOpen) {
       // Unconditionally terminate mic tracks in ref even if isListening state hasn't updated yet!
       stopListening();
       stopToneDrone();
     }
-  }, [activeTab, tunerMode, isSongOpen]);
+  }, [activeTab, activePublisherPage, tunerMode, isSongOpen]);
 
   useEffect(() => {
-    if (isListening && activeTab === 'tuner' && tunerMode !== 'melody' && !isSongOpen) {
+    if (isListening && !activePublisherPage && activeTab === 'tuner' && tunerMode !== 'melody' && !isSongOpen) {
       animFrameRef.current = requestAnimationFrame(processAudio);
     }
     return () => {
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
-  }, [isListening, activeTab, tunerMode, isSongOpen, processAudio]);
+  }, [isListening, activeTab, activePublisherPage, tunerMode, isSongOpen, processAudio]);
 
   // Handle tuning change
   const handleSelectTuning = (tuning: TuningPreset) => {
@@ -690,7 +763,7 @@ export const App: React.FC = () => {
                 { id: 'rasa', label: 'Rasa', Icon: Waves },
               ] as const
             ).map(({ id, label, Icon }) => {
-              const isActive = activeTab === id;
+              const isActive = !activePublisherPage && activeTab === id;
               return (
                 <button
                   key={id}
@@ -731,15 +804,23 @@ export const App: React.FC = () => {
               <span className="hidden xl:inline">{theme === 'clean' ? 'LIGHT' : 'DARK'}</span>
             </button>
 
-            {/* Musician Guide & Theory Link (Auto-expands & Smooth-scrolls) */}
-            <button
-              onClick={handleOpenHandbook}
-              className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.1] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 font-medium text-xs flex items-center gap-1.5 transition cursor-pointer min-h-[36px]"
-              title="Open Musician Handbook & Privacy Policy"
+            {/* Musician Guides & Reference Link */}
+            <a
+              href="/guides"
+              onClick={(e) => {
+                e.preventDefault();
+                handleOpenHandbook();
+              }}
+              className={`px-2.5 py-1.5 rounded-xl border font-medium text-xs flex items-center gap-1.5 transition cursor-pointer min-h-[36px] ${
+                activePublisherPage
+                  ? 'bg-[#f15a24]/15 border-[#f15a24]/40 text-[#c23b0a] dark:text-[#ff7a45]'
+                  : 'bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.1] border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300'
+              }`}
+              title="Musician Guides, Physics & Privacy Policy"
             >
               <BookOpen className="w-3.5 h-3.5 text-[#f15a24]" />
-              <span className="hidden lg:inline">Handbook</span>
-            </button>
+              <span className="hidden lg:inline">Guides</span>
+            </a>
 
             {/* Single, Direct 1-Click Install App Button */}
             {!isInstalled && (
@@ -812,10 +893,20 @@ export const App: React.FC = () => {
         </div>
       )}
 
-      {/* Main App Body Depending on Active Tab */}
+      {/* Main App Body Depending on Publisher Route OR Active Tab */}
       <main className="flex-1 max-w-4xl w-full mx-auto px-4 py-4 flex flex-col items-center justify-start">
-        {/* TAB 1: TUNER VIEW */}
-        {activeTab === 'tuner' && (
+        {activePublisherPage ? (
+          <React.Suspense fallback={<ViewLoadingFallback />}>
+            <PublisherPages
+              page={activePublisherPage}
+              onNavigatePage={(p) => navigatePublisherPage(p)}
+              onBackToApp={() => handleSelectTab('tuner')}
+            />
+          </React.Suspense>
+        ) : (
+          <>
+            {/* TAB 1: TUNER VIEW */}
+            {activeTab === 'tuner' && (
           <div className="w-full max-w-xl mx-auto flex flex-col items-center justify-between flex-1 space-y-3.5">
             {/* Tuner Engine Mode Selector Strip (Instant Thumb Access for Mobile & iPhone) */}
             <div className="w-full grid grid-cols-3 gap-1 p-1 rounded-2xl bg-white dark:bg-white/[0.04] border border-slate-200 dark:border-white/[0.08] shadow-xs">
@@ -1107,22 +1198,24 @@ export const App: React.FC = () => {
             </div>
           )}
 
-          {/* TAB 5: RASA (SOUL & MOOD RAAGS) */}
-          {activeTab === 'rasa' && (
-            <div className="w-full flex-1 flex flex-col">
-              <RasaView onBackToTuner={() => setActiveTab('tuner')} />
-            </div>
-          )}
-        </React.Suspense>
+              {/* TAB 5: RASA (SOUL & MOOD RAAGS) */}
+              {activeTab === 'rasa' && (
+                <div className="w-full flex-1 flex flex-col">
+                  <RasaView onBackToTuner={() => handleSelectTab('tuner')} />
+                </div>
+              )}
+            </React.Suspense>
+          </>
+        )}
       </main>
 
-      {/* Responsive Web AdSense Banner (Auto-hidden on native app & during practice) */}
+      {/* Responsive Web AdSense Banner (Auto-hidden on native app & utility-only screens) */}
       <WebAdBanner />
 
-      {/* Educational Musician Handbook & Legal Compliance for Web & AdSense */}
+      {/* Educational Musician Handbook (Visible on / landing page for AdSense & SEO, compact links on utility tabs) */}
       <MusicianGuide
-        isExpanded={isHandbookExpanded}
-        onToggleExpanded={() => setIsHandbookExpanded((prev) => !prev)}
+        showEditorialContent={activeTab === 'tuner' && !activePublisherPage}
+        onNavigatePage={(p) => navigatePublisherPage(p)}
       />
 
       {/* Persistent Bottom Glass Dock Navigation (Mobile Only — Desktop uses Top Navbar) */}
