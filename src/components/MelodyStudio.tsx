@@ -32,6 +32,7 @@ import {
 } from '../audio/melodyCapture';
 import { getChordVoicings, strumChordVoicing } from './ChordLibraryModal';
 import { saveHumAudioBlob, getHumAudioBlob, deleteHumAudioBlob } from '../services/humStorage';
+import { useGlobalRecorder } from '../services/globalRecorder';
 
 interface MelodyStudioProps {
   referenceA4?: number;
@@ -40,6 +41,7 @@ interface MelodyStudioProps {
 const STORAGE_KEY = 'agsoft_melody_ideas_v1';
 
 export const MelodyStudio: React.FC<MelodyStudioProps> = ({ referenceA4 = 440 }) => {
+  const { isRecording: isGlobalRecording, stopRecording: stopGlobalRecording } = useGlobalRecorder();
   const [isRecording, setIsRecording] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
   const [micError, setMicError] = useState<string | null>(null);
@@ -205,6 +207,9 @@ export const MelodyStudio: React.FC<MelodyStudioProps> = ({ referenceA4 = 440 })
   }, [cleanupRecordingResources, rootKey]);
 
   const startRecording = async () => {
+    if (isGlobalRecording) {
+      stopGlobalRecording();
+    }
     stopAllPlayback();
     setMicError(null);
     setInspectedChord(null);

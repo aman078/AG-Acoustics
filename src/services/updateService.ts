@@ -6,8 +6,8 @@ export interface AppVersionData {
 }
 
 export const CURRENT_APP_VERSION: AppVersionData = {
-  versionCode: 85,
-  versionName: '1.0.85',
+  versionCode: 86,
+  versionName: '1.0.86',
 };
 
 export interface AppUpdateInfo {

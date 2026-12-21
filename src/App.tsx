@@ -20,7 +20,11 @@ import {
   Sun,
   Moon,
   Flower2,
-  Waves
+  Waves,
+  Square,
+  FileAudio,
+  Check,
+  X
 } from 'lucide-react';
 import { detectPitchMPM, frequencyToNote, calculateCents, getRMSVolume, findMatchingString } from './audio/pitchDetection';
 import { tanpura } from './audio/tanpuraEngine';
@@ -36,6 +40,8 @@ import { SplashScreen } from '@capacitor/splash-screen';
 import { initAdMob, hideBottomBanner, resumeBottomBanner } from './services/admobService';
 import { WebAdBanner } from './components/WebAdBanner';
 import type { PublisherPageId } from './components/PublisherPages';
+import { useGlobalRecorder, formatTakeTimer } from './services/globalRecorder';
+import { SavedTakesModal } from './components/SavedTakesModal';
 
 // High-Performance Dynamic Code-Splitting:
 // Heavy modals and tabs are lazy loaded to slash initial bundle size from ~544kB to ~120kB
@@ -333,9 +339,29 @@ export const App: React.FC = () => {
   const [isInstalled, setIsInstalled] = useState<boolean>(false);
   const [isSongOpen, setIsSongOpen] = useState<boolean>(false);
 
+  const {
+    isRecording: isGlobalRecording,
+    elapsedSec: globalRecElapsedSec,
+    rmsLevel: globalRecRmsLevel,
+    micError: globalRecMicError,
+    recordingLabel: globalRecLabel,
+    savedTakes,
+    isTakesDrawerOpen,
+    setIsTakesDrawerOpen,
+    lastSavedTake,
+    clearLastSavedNotice,
+    startRecording: startGlobalRecording,
+    stopRecording: stopGlobalRecording,
+    discardRecording: discardGlobalRecording,
+  } = useGlobalRecorder();
+  const isGlobalRecordingRef = useRef<boolean>(isGlobalRecording);
+  useEffect(() => {
+    isGlobalRecordingRef.current = isGlobalRecording;
+  }, [isGlobalRecording]);
+
   // Auto-hide native AdMob banner when full-screen song sheet or dialog modals are active, restoring on close.
   // On Web, also suppress Auto Ads on utility-only views without editorial publisher content.
-  const isAnyModalActive = isSongOpen || isTuningModalOpen || isInstallModalOpen || isUpdateModalOpen;
+  const isAnyModalActive = isSongOpen || isTuningModalOpen || isInstallModalOpen || isUpdateModalOpen || isTakesDrawerOpen;
   const isWebUtilityOnlyScreen =
     !Capacitor.isNativePlatform() &&
     !activePublisherPage &&
@@ -640,21 +666,22 @@ export const App: React.FC = () => {
     activeTabRef.current = activeTab;
     activePublisherPageRef.current = activePublisherPage;
     tunerModeRef.current = tunerMode;
-    if (!activePublisherPage && activeTab === 'tuner' && tunerMode !== 'melody' && !isSongOpen && !isListening) {
+    if (!activePublisherPage && activeTab === 'tuner' && tunerMode !== 'melody' && !isSongOpen && !isGlobalRecording && !isListening) {
       startListening().catch(() => {});
     }
 
     // Fallback: auto-resume AudioContext or start mic on first tap/interaction
     const handleAutoStartGesture = (e: Event) => {
-      // Don't auto-start mic if user tapped on the bottom navigation dock!
+      // Don't auto-start mic if user tapped on the bottom navigation dock or global recorder controls!
       const target = e.target as HTMLElement | null;
-      if (target?.closest('nav')) return;
+      if (target?.closest('nav') || target?.closest('[data-global-rec]')) return;
 
       if (
         activePublisherPageRef.current === null &&
         activeTabRef.current === 'tuner' &&
         tunerModeRef.current !== 'melody' &&
         !isSongOpen &&
+        !isGlobalRecordingRef.current &&
         !isListening
       ) {
         startListening().catch(() => {});
@@ -672,28 +699,30 @@ export const App: React.FC = () => {
       window.removeEventListener('touchstart', handleAutoStartGesture);
       window.removeEventListener('pointerdown', handleAutoStartGesture);
     };
-  }, [activeTab, activePublisherPage, tunerMode, isSongOpen, isListening]);
+  }, [activeTab, activePublisherPage, tunerMode, isSongOpen, isGlobalRecording, isListening]);
 
-  // Completely shut down tuner microphone & audio processing when leaving Tuner tab, opening a song/guide, or switching to Hum-to-Notes
+  // Completely shut down tuner microphone & audio processing when leaving Tuner tab, opening a song/guide, switching to Hum-to-Notes, or recording globally
   useEffect(() => {
     activeTabRef.current = activeTab;
     activePublisherPageRef.current = activePublisherPage;
     tunerModeRef.current = tunerMode;
-    if (activePublisherPage !== null || activeTab !== 'tuner' || tunerMode === 'melody' || isSongOpen) {
+    if (activePublisherPage !== null || activeTab !== 'tuner' || tunerMode === 'melody' || isSongOpen || isGlobalRecording) {
       // Unconditionally terminate mic tracks in ref even if isListening state hasn't updated yet!
       stopListening();
-      stopToneDrone();
+      if (!isGlobalRecording) {
+        stopToneDrone();
+      }
     }
-  }, [activeTab, activePublisherPage, tunerMode, isSongOpen]);
+  }, [activeTab, activePublisherPage, tunerMode, isSongOpen, isGlobalRecording]);
 
   useEffect(() => {
-    if (isListening && !activePublisherPage && activeTab === 'tuner' && tunerMode !== 'melody' && !isSongOpen) {
+    if (isListening && !activePublisherPage && activeTab === 'tuner' && tunerMode !== 'melody' && !isSongOpen && !isGlobalRecording) {
       animFrameRef.current = requestAnimationFrame(processAudio);
     }
     return () => {
       if (animFrameRef.current) cancelAnimationFrame(animFrameRef.current);
     };
-  }, [isListening, activeTab, activePublisherPage, tunerMode, isSongOpen, processAudio]);
+  }, [isListening, activeTab, activePublisherPage, tunerMode, isSongOpen, isGlobalRecording, processAudio]);
 
   // Handle tuning change
   const handleSelectTuning = (tuning: TuningPreset) => {
@@ -722,29 +751,29 @@ export const App: React.FC = () => {
       className="min-h-screen min-h-[100dvh] bg-[#07090E] text-slate-100 flex flex-col justify-between selection:bg-[#f15a24] selection:text-white font-sans pb-[calc(max(80px,calc(5rem+env(safe-area-inset-bottom,0px)))+var(--admob-banner-height,0px))] md:pb-8"
     >
       {/* Top Studio Navbar with iOS Notch Safe-Area Inset & Desktop Top Navigation */}
-      <header className="border-b border-white/[0.08] bg-[#0A0D15]/90 backdrop-blur-xl sticky top-0 z-40 px-4 pt-[max(12px,env(safe-area-inset-top,0px))] pb-3">
-        <div className="max-w-6xl mx-auto flex items-center justify-between gap-2 sm:gap-3">
+      <header className="border-b border-white/[0.08] bg-[#0A0D15]/90 backdrop-blur-xl sticky top-0 z-40 px-2.5 sm:px-4 pt-[max(12px,env(safe-area-inset-top,0px))] pb-3 overflow-x-clip">
+        <div className="max-w-6xl mx-auto flex items-center justify-between gap-1.5 sm:gap-3">
           {/* Brand Identity with Zostel Orange Accent */}
-          <div className="flex items-center gap-2.5 sm:gap-3 shrink-0">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-tr from-[#f15a24] via-amber-500 to-orange-400 p-0.5 flex items-center justify-center shadow-[0_0_20px_rgba(241,90,36,0.35)] shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-3 min-w-0">
+            <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-xl bg-gradient-to-tr from-[#f15a24] via-amber-500 to-orange-400 p-0.5 flex items-center justify-center shadow-[0_0_20px_rgba(241,90,36,0.35)] shrink-0">
               <div className="w-full h-full bg-[#07090E] rounded-[10px] flex items-center justify-center">
-                <Guitar className="w-5 h-5 text-[#f15a24]" />
+                <Guitar className="w-4 h-4 sm:w-5 sm:h-5 text-[#f15a24]" />
               </div>
             </div>
-            <div>
-              <div className="text-sm font-extrabold tracking-tight flex items-center gap-1.5 sm:gap-2">
+            <div className="min-w-0">
+              <div className="text-xs sm:text-sm font-extrabold tracking-tight flex items-center gap-1 sm:gap-2 truncate">
                 <span className="text-white">AGSOFT</span>
                 <span className="text-[#f15a24] tracking-wider font-black">ACOUSTICS</span>
                 <span className="hidden xl:inline-block text-[9px] font-mono font-bold px-1.5 py-0.5 rounded bg-white/[0.06] text-slate-300 border border-white/[0.08]">
                   STUDIO SUITE
                 </span>
               </div>
-              <div className="text-[10px] text-slate-400 font-mono flex items-center gap-1.5">
-                <span>0.1¢ SCIENTIFIC</span>
-                <span>•</span>
+              <div className="text-[9px] sm:text-[10px] text-slate-400 font-mono flex items-center gap-1 sm:gap-1.5 truncate">
+                <span className="hidden sm:inline">0.1¢ SCIENTIFIC</span>
+                <span className="hidden sm:inline">•</span>
                 <button
                   onClick={() => setIsTuningModalOpen(true)}
-                  className="hover:text-[#f15a24] underline decoration-slate-600 transition cursor-pointer"
+                  className="hover:text-[#f15a24] underline decoration-slate-600 transition cursor-pointer truncate"
                 >
                   A4 = {referenceA4}Hz
                 </button>
@@ -788,8 +817,57 @@ export const App: React.FC = () => {
             })}
           </div>
 
-          {/* Header Controls: Theme, Handbook, Install, Tuning */}
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+          {/* Header Controls: Global Record, Takes, Theme, Handbook, Install, Tuning */}
+          <div className="flex items-center gap-1 sm:gap-1.5 shrink-0">
+            {/* Global Quick Record Button (Always 1-tap away on every tab) */}
+            <button
+              data-global-rec="true"
+              onClick={() => {
+                if (isGlobalRecording) {
+                  stopGlobalRecording();
+                } else {
+                  startGlobalRecording({
+                    sourceTab: activeTab,
+                    onBeforeStart: () => stopListening(),
+                  });
+                }
+              }}
+              style={isGlobalRecording ? { color: '#ffffff' } : undefined}
+              className={`px-2 sm:px-2.5 py-1.5 rounded-xl border font-mono font-bold text-xs flex items-center gap-1.5 transition cursor-pointer min-h-[36px] ${
+                isGlobalRecording
+                  ? 'bg-rose-600 hover:bg-rose-700 border-rose-500 text-white animate-pulse shadow-[0_0_16px_rgba(225,29,72,0.45)]'
+                  : 'bg-[#f15a24]/15 hover:bg-[#f15a24]/25 border-[#f15a24]/40 text-[#f15a24] dark:text-[#ff7a45]'
+              }`}
+              title={isGlobalRecording ? 'Stop & Save Recording' : 'Quick Record Voice / Singing Anywhere'}
+            >
+              {isGlobalRecording ? (
+                <>
+                  <Square className="w-3.5 h-3.5 fill-white shrink-0" />
+                  <span className="text-[11px] font-black">{formatTakeTimer(globalRecElapsedSec)}</span>
+                </>
+              ) : (
+                <>
+                  <Mic className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden xl:inline">REC</span>
+                </>
+              )}
+            </button>
+
+            {/* Saved Recordings Drawer Trigger */}
+            <button
+              data-global-rec="true"
+              onClick={() => setIsTakesDrawerOpen(true)}
+              className="relative p-2 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.1] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 hover:text-[#f15a24] transition cursor-pointer min-h-[36px] flex items-center gap-1"
+              title={`Saved Vocal Recordings (${savedTakes.length})`}
+            >
+              <FileAudio className="w-4 h-4" />
+              {savedTakes.length > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#f15a24] text-white text-[9px] font-mono font-black flex items-center justify-center shadow-xs">
+                  {savedTakes.length}
+                </span>
+              )}
+            </button>
+
             {/* Theme Toggle: Studio Light vs Stage Dark */}
             <button
               onClick={() => setTheme(theme === 'clean' ? 'dark' : 'clean')}
@@ -811,7 +889,7 @@ export const App: React.FC = () => {
                 e.preventDefault();
                 handleOpenHandbook();
               }}
-              className={`px-2.5 py-1.5 rounded-xl border font-medium text-xs flex items-center gap-1.5 transition cursor-pointer min-h-[36px] ${
+              className={`hidden sm:flex px-2.5 py-1.5 rounded-xl border font-medium text-xs items-center gap-1.5 transition cursor-pointer min-h-[36px] ${
                 activePublisherPage
                   ? 'bg-[#f15a24]/15 border-[#f15a24]/40 text-[#c23b0a] dark:text-[#ff7a45]'
                   : 'bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.1] border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300'
@@ -826,7 +904,7 @@ export const App: React.FC = () => {
             {!isInstalled && (
               <button
                 onClick={handleTriggerInstall}
-                className="px-2.5 py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.1] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 font-medium text-xs flex items-center gap-1.5 transition cursor-pointer min-h-[36px]"
+                className="p-2 xl:px-2.5 xl:py-1.5 rounded-xl bg-slate-100 hover:bg-slate-200 dark:bg-white/[0.06] dark:hover:bg-white/[0.1] border border-slate-200 dark:border-white/10 text-slate-700 dark:text-slate-300 font-medium text-xs flex items-center gap-1.5 transition cursor-pointer min-h-[36px]"
                 title="Add to Home Screen / Install App"
               >
                 <Download className="w-3.5 h-3.5 text-[#f15a24]" />
@@ -862,6 +940,79 @@ export const App: React.FC = () => {
           </div>
         </div>
       </header>
+
+      {/* Global Persistent Recording / Saved Notice Bar (Visible across all tabs when active) */}
+      {(isGlobalRecording || lastSavedTake || globalRecMicError) && !isSongOpen && (
+        <div data-global-rec="true" className="max-w-4xl w-full mx-auto px-4 pt-2 -mb-2 z-30 animate-fadeIn">
+          {isGlobalRecording ? (
+            <div className="w-full py-2 px-3.5 rounded-2xl bg-gradient-to-r from-rose-500/15 via-orange-500/15 to-rose-500/15 border border-rose-500/40 backdrop-blur-md flex items-center justify-between gap-2 shadow-md">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <span className="w-2.5 h-2.5 rounded-full bg-rose-500 animate-ping shrink-0" />
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="text-xs font-mono font-black text-rose-500 dark:text-rose-400 shrink-0">
+                    REC {formatTakeTimer(globalRecElapsedSec)}
+                  </span>
+                  <span className="text-[11px] font-mono text-slate-600 dark:text-slate-300 truncate hidden sm:inline">
+                    • {globalRecLabel || 'Recording audio'}
+                  </span>
+                </div>
+                <div className="w-16 sm:w-24 h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden shrink-0">
+                  <div
+                    className="h-full bg-rose-500 transition-all duration-75"
+                    style={{ width: `${Math.min(100, globalRecRmsLevel * 700)}%` }}
+                  />
+                </div>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={stopGlobalRecording}
+                  style={{ color: '#ffffff' }}
+                  className="px-2.5 py-1 rounded-xl bg-rose-600 hover:bg-rose-700 text-white text-[11px] font-mono font-black shadow-xs transition cursor-pointer flex items-center gap-1"
+                >
+                  <Square className="w-3 h-3 fill-white" />
+                  <span>SAVE</span>
+                </button>
+                <button
+                  onClick={discardGlobalRecording}
+                  className="p-1.5 rounded-xl bg-white/80 dark:bg-slate-900 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-rose-500 transition cursor-pointer"
+                  title="Discard Recording"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ) : lastSavedTake ? (
+            <div className="w-full py-2 px-3.5 rounded-2xl bg-emerald-500/15 border border-emerald-500/40 backdrop-blur-md flex items-center justify-between gap-2 shadow-sm">
+              <div className="flex items-center gap-2 min-w-0 text-xs font-mono font-bold text-emerald-700 dark:text-emerald-300">
+                <Check className="w-4 h-4 shrink-0" />
+                <span className="truncate">Saved: {lastSavedTake.title} ({formatTakeTimer(lastSavedTake.durationSec)})</span>
+              </div>
+              <div className="flex items-center gap-1.5 shrink-0">
+                <button
+                  onClick={() => {
+                    clearLastSavedNotice();
+                    setIsTakesDrawerOpen(true);
+                  }}
+                  style={{ color: '#ffffff' }}
+                  className="px-2.5 py-1 rounded-xl bg-[#f15a24] hover:bg-[#d94816] text-white text-[11px] font-mono font-black cursor-pointer"
+                >
+                  Open Takes
+                </button>
+                <button
+                  onClick={clearLastSavedNotice}
+                  className="p-1 rounded-lg text-slate-500 hover:text-slate-800 dark:hover:text-white cursor-pointer"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            </div>
+          ) : (
+            <div className="w-full py-2 px-3.5 rounded-2xl bg-rose-500/10 border border-rose-500/30 text-xs font-mono text-rose-500">
+              {globalRecMicError}
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Global Tanpura Persistent Background Floating Bar (Visible when playing outside Rasa tab) */}
       {globalTanpuraPlaying && activeTab !== 'rasa' && (
@@ -1349,6 +1500,8 @@ export const App: React.FC = () => {
           />
         )}
       </React.Suspense>
+
+      <SavedTakesModal onBeforeStartRecording={() => stopListening()} />
     </div>
   );
 };

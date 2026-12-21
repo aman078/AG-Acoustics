@@ -18,7 +18,10 @@ import {
   BookOpen,
   Mic,
   MicOff,
-  Film
+  Film,
+  Square,
+  FileAudio,
+  Check
 } from 'lucide-react';
 import { SongData, transposeChord, calculateSmartCapo, CapoRecommendation } from '../data/popularSongs';
 import { searchOnlineSongs, searchLocalSongs, fetchCompleteSong, SearchSongItem } from '../services/chordService';
@@ -30,6 +33,7 @@ import { cacheSongOffline, getCachedSongOffline, isSongCachedOffline } from '../
 import { requestScreenWakeLock, releaseScreenWakeLock } from '../utils/wakeLock';
 import { detectSongTempo } from '../data/songTempos';
 import { resolveVoiceContext, VoiceResolvedResult } from '../data/soundtrackResolver';
+import { useGlobalRecorder, formatTakeTimer } from '../services/globalRecorder';
 
 interface SongSearchModalProps {
   isOpen?: boolean;
@@ -117,6 +121,19 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
 
   // Song View State
   const [selectedSong, setSelectedSong] = useState<SongData | null>(null);
+  const {
+    isRecording: isGlobalRecording,
+    elapsedSec: globalRecElapsedSec,
+    rmsLevel: globalRecRmsLevel,
+    micError: globalRecMicError,
+    savedTakes,
+    setIsTakesDrawerOpen,
+    lastSavedTake,
+    clearLastSavedNotice,
+    startRecording: startGlobalRecording,
+    stopRecording: stopGlobalRecording,
+    discardRecording: discardGlobalRecording,
+  } = useGlobalRecorder();
   const [sheetViewMode, setSheetViewMode] = useState<'chords' | 'tab'>('chords');
   const [isLoadingSong, setIsLoadingSong] = useState<boolean>(false);
   const [transposeOffset, setTransposeOffset] = useState<number>(0);
@@ -1093,8 +1110,8 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
     return (
       <div className="song-sheet-container fixed inset-0 z-[100] w-full h-full bg-white dark:bg-[#08090D] flex flex-col overflow-hidden text-slate-950 dark:text-slate-100 select-text">
         {/* Fullscreen Sticky Header with iOS Notch Safe Area Inset */}
-        <div className="song-player-header flex items-center justify-between px-3 sm:px-6 pt-[max(10px,env(safe-area-inset-top,0px))] pb-2.5 border-b border-slate-200 dark:border-slate-800/80 bg-white/95 dark:bg-slate-950/95 backdrop-blur-xl shrink-0 z-20">
-          <div className="flex items-center gap-2.5 min-w-0">
+        <div className="song-player-header flex items-center justify-between gap-2 px-2.5 sm:px-6 pt-[max(10px,env(safe-area-inset-top,0px))] pb-2.5 border-b border-slate-200 dark:border-slate-800/80 bg-white/95 dark:bg-slate-950/95 backdrop-blur-xl shrink-0 z-20 overflow-x-clip">
+          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
             <button
               onClick={() => {
                 setSelectedSong(null);
@@ -1102,40 +1119,88 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
                 setTransposeOffset(0);
                 setInspectChord(null);
               }}
-              className="px-2.5 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-200 transition cursor-pointer flex items-center gap-1 shrink-0 font-bold text-xs shadow-sm"
+              className="px-2 sm:px-2.5 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-200 transition cursor-pointer flex items-center gap-1 shrink-0 font-bold text-xs shadow-sm"
               title="Back to Song Search"
             >
               <ChevronLeft className="w-4 h-4" />
-              <span>SONGS</span>
+              <span className="hidden sm:inline">SONGS</span>
             </button>
-            <div className="truncate">
-              <h2 className="text-sm sm:text-base font-extrabold text-slate-900 dark:text-white truncate flex items-center gap-2">
-                <span>{selectedSong.title}</span>
+            <div className="min-w-0 flex-1">
+              <h2 className="text-xs sm:text-base font-extrabold text-slate-900 dark:text-white truncate flex items-center gap-2">
+                <span className="truncate">{selectedSong.title}</span>
                 {selectedSong.difficulty && (
-                  <span className="hidden sm:inline-block text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30">
+                  <span className="hidden sm:inline-block text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 shrink-0">
                     {selectedSong.difficulty}
                   </span>
                 )}
               </h2>
-              <div className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 truncate flex items-center gap-2">
-                <span className="text-slate-800 dark:text-slate-300 font-medium">{selectedSong.artist}</span>
-                <span>•</span>
-                <span>Key: <strong className="text-cyan-600 dark:text-cyan-400">{selectedSong.key}</strong></span>
-                <span>•</span>
-                <span>Capo: <strong className="text-emerald-600 dark:text-emerald-400">{selectedSong.capo}</strong></span>
+              <div className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 sm:gap-2 overflow-hidden whitespace-nowrap">
+                <span className="text-slate-800 dark:text-slate-300 font-medium truncate">{selectedSong.artist}</span>
+                <span className="shrink-0">•</span>
+                <span className="shrink-0">Key: <strong className="text-cyan-600 dark:text-cyan-400">{selectedSong.key}</strong></span>
+                <span className="hidden sm:inline shrink-0">•</span>
+                <span className="hidden sm:inline shrink-0">Capo: <strong className="text-emerald-600 dark:text-emerald-400">{selectedSong.capo}</strong></span>
                 {isCurrentSongOffline && (
-                  <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30">
+                  <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shrink-0">
                     ⚡ Offline Saved
                   </span>
                 )}
-                <span className="inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-semibold" title="Screen timeout is paused while viewing this song">
+                <span className="hidden md:inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-semibold shrink-0" title="Screen timeout is paused while viewing this song">
                   ⚡ Screen Awake
                 </span>
               </div>
             </div>
           </div>
 
-          <div className="flex items-center gap-2 shrink-0">
+          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+            {/* Quick Vocal Record Button inside Song Sheet (works while scrolling!) */}
+            <button
+              onClick={() => {
+                if (isGlobalRecording) {
+                  stopGlobalRecording();
+                } else {
+                  startGlobalRecording({
+                    songTitle: selectedSong.title,
+                    songArtist: selectedSong.artist,
+                    sourceTab: 'songs',
+                  });
+                }
+              }}
+              style={isGlobalRecording ? { color: '#ffffff' } : undefined}
+              className={`px-2 sm:px-2.5 py-1.5 rounded-xl border font-mono font-bold text-xs flex items-center gap-1.5 transition cursor-pointer ${
+                isGlobalRecording
+                  ? 'bg-rose-600 hover:bg-rose-700 border-rose-500 text-white animate-pulse shadow-[0_0_15px_rgba(225,29,72,0.4)]'
+                  : 'bg-[#f15a24]/15 hover:bg-[#f15a24]/25 border-[#f15a24]/40 text-[#f15a24] dark:text-[#ff7a45]'
+              }`}
+              title={isGlobalRecording ? 'Stop & Save Vocal Take' : `Record Singing along with ${selectedSong.title}`}
+            >
+              {isGlobalRecording ? (
+                <>
+                  <Square className="w-3.5 h-3.5 fill-white shrink-0" />
+                  <span className="text-[11px] font-black">{formatTakeTimer(globalRecElapsedSec)}</span>
+                </>
+              ) : (
+                <>
+                  <Mic className="w-3.5 h-3.5 shrink-0" />
+                  <span className="hidden sm:inline">REC</span>
+                </>
+              )}
+            </button>
+
+            {/* Saved Takes Drawer Button inside Song Sheet */}
+            <button
+              onClick={() => setIsTakesDrawerOpen(true)}
+              className="relative p-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-[#f15a24] transition cursor-pointer"
+              title={`Open Saved Recordings (${savedTakes.length})`}
+            >
+              <FileAudio className="w-4 h-4" />
+              {savedTakes.length > 0 && (
+                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#f15a24] text-white text-[9px] font-mono font-black flex items-center justify-center shadow-xs">
+                  {savedTakes.length}
+                </span>
+              )}
+            </button>
+
             {/* View Mode Toggle: Chords vs 6-String Tab */}
             {selectedSong.tabContent && (
               <div className="flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800">
@@ -1178,6 +1243,72 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
             </button>
           </div>
         </div>
+
+        {/* Compact Recording Status Strip inside Song Sheet while Scrolling & Singing */}
+        {(isGlobalRecording || lastSavedTake || globalRecMicError) && (
+          <div className="px-3 sm:px-6 py-1.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/95 shrink-0 z-10">
+            {isGlobalRecording ? (
+              <div className="flex items-center justify-between gap-2">
+                <div className="flex items-center gap-2 min-w-0">
+                  <span className="w-2 h-2 rounded-full bg-rose-500 animate-ping shrink-0" />
+                  <span className="text-[11px] font-mono font-black text-rose-600 dark:text-rose-400 shrink-0">
+                    RECORDING {formatTakeTimer(globalRecElapsedSec)}
+                  </span>
+                  <div className="w-16 sm:w-28 h-1.5 bg-slate-200 dark:bg-slate-800 rounded-full overflow-hidden shrink-0">
+                    <div
+                      className="h-full bg-rose-500 transition-all duration-75"
+                      style={{ width: `${Math.min(100, globalRecRmsLevel * 700)}%` }}
+                    />
+                  </div>
+                </div>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    onClick={stopGlobalRecording}
+                    style={{ color: '#ffffff' }}
+                    className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-[10px] font-mono font-black cursor-pointer flex items-center gap-1"
+                  >
+                    <Square className="w-3 h-3 fill-white" />
+                    <span>STOP &amp; SAVE</span>
+                  </button>
+                  <button
+                    onClick={discardGlobalRecording}
+                    className="p-1 rounded-lg bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 hover:text-rose-500 cursor-pointer"
+                    title="Discard Recording"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ) : lastSavedTake ? (
+              <div className="flex items-center justify-between gap-2 text-[11px] font-mono">
+                <span className="text-emerald-600 dark:text-emerald-400 font-bold flex items-center gap-1.5 truncate">
+                  <Check className="w-3.5 h-3.5 shrink-0" />
+                  <span className="truncate">Saved: {lastSavedTake.title} ({formatTakeTimer(lastSavedTake.durationSec)})</span>
+                </span>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  <button
+                    onClick={() => {
+                      clearLastSavedNotice();
+                      setIsTakesDrawerOpen(true);
+                    }}
+                    style={{ color: '#ffffff' }}
+                    className="px-2.5 py-0.5 rounded-lg bg-[#f15a24] hover:bg-[#d94816] text-white text-[10px] font-bold cursor-pointer"
+                  >
+                    Play Take
+                  </button>
+                  <button
+                    onClick={clearLastSavedNotice}
+                    className="p-0.5 text-slate-400 hover:text-slate-700 dark:hover:text-white cursor-pointer"
+                  >
+                    <X className="w-3.5 h-3.5" />
+                  </button>
+                </div>
+              </div>
+            ) : (
+              <div className="text-[11px] font-mono text-rose-500">{globalRecMicError}</div>
+            )}
+          </div>
+        )}
 
         {/* Clickable Chords Quick Audition Pill Bar */}
         {selectedSong.allChords.length > 0 && (
