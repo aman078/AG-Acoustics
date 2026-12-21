@@ -110,6 +110,8 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
   const [sectionTab, setSectionTab] = useState<SongSectionTab>('search');
   const [repertoireFilter, setRepertoireFilter] = useState<RepertoireFilter>('all');
   const [discoverSearchQuery, setDiscoverSearchQuery] = useState<string>('');
+  const [favoritesSearchQuery, setFavoritesSearchQuery] = useState<string>('');
+  const [voiceTarget, setVoiceTarget] = useState<'search' | 'favorites'>('search');
 
   // Search state
   const [searchQuery, setSearchQuery] = useState('');
@@ -332,7 +334,7 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
     }
   };
 
-  const handleStartVoiceSearch = () => {
+  const handleStartVoiceSearch = (target: 'search' | 'favorites' = 'search') => {
     if (isListeningVoice) {
       if (recognitionRef.current) {
         try {
@@ -351,6 +353,8 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
       return;
     }
 
+    setVoiceTarget(target);
+
     try {
       const recognition = new SpeechRecognitionClass();
       recognition.continuous = false;
@@ -365,15 +369,19 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
         const transcript = event.results[0]?.[0]?.transcript || '';
         if (transcript.trim()) {
           const resolved = resolveVoiceContext(transcript);
-          setSearchQuery(resolved.cleanedQuery);
-          if (resolved.suggestedSongs && resolved.suggestedSongs.length > 0) {
-            setVoiceBanner({
-              title: resolved.title,
-              hitSongs: resolved.suggestedSongs,
-              type: resolved.type === 'movie' ? 'movie' : 'artist',
-            });
+          if (target === 'favorites') {
+            setFavoritesSearchQuery(resolved.cleanedQuery || transcript.trim());
           } else {
-            setVoiceBanner(null);
+            setSearchQuery(resolved.cleanedQuery);
+            if (resolved.suggestedSongs && resolved.suggestedSongs.length > 0) {
+              setVoiceBanner({
+                title: resolved.title,
+                hitSongs: resolved.suggestedSongs,
+                type: resolved.type === 'movie' ? 'movie' : 'artist',
+              });
+            } else {
+              setVoiceBanner(null);
+            }
           }
         }
         setIsListeningVoice(false);
@@ -978,6 +986,19 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
     }
   };
 
+  // Filtered Favorites List
+  const filteredFavorites = useMemo(() => {
+    if (!favoritesSearchQuery.trim()) return favorites;
+    const q = favoritesSearchQuery.toLowerCase().trim();
+    return favorites.filter(
+      (song) =>
+        song.title.toLowerCase().includes(q) ||
+        song.artist.toLowerCase().includes(q) ||
+        (song.difficulty && song.difficulty.toLowerCase().includes(q)) ||
+        (song.source && song.source.toLowerCase().includes(q))
+    );
+  }, [favorites, favoritesSearchQuery]);
+
   // Filtered & Discovered Repertoire Pieces
   const filteredRepertoire = useMemo(() => {
     let pieces = REPERTOIRE_PIECES;
@@ -1234,12 +1255,12 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
               onClick={() => toggleFavorite(selectedSong)}
               className={`p-2 rounded-xl border transition cursor-pointer ${
                 isFavorite(selectedSong.id)
-                  ? 'bg-rose-500/20 border-rose-500/40 text-rose-500 dark:text-rose-300 shadow-[0_0_15px_rgba(244,63,94,0.3)]'
-                  : 'bg-slate-100 dark:bg-slate-800/80 border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  ? 'bg-[#f15a24]/15 border-[#f15a24]/40 text-[#f15a24] dark:text-[#ff7a45] shadow-sm'
+                  : 'bg-slate-100 dark:bg-slate-800/80 border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-[#f15a24]'
               }`}
               title={isFavorite(selectedSong.id) ? 'Saved to Favorites' : 'Save Song'}
             >
-              <Heart className={`w-4 h-4 ${isFavorite(selectedSong.id) ? 'fill-rose-500 text-rose-500' : ''}`} />
+              <Heart className={`w-4 h-4 ${isFavorite(selectedSong.id) ? 'fill-[#f15a24] text-[#f15a24]' : ''}`} />
             </button>
           </div>
         </div>
@@ -1947,10 +1968,11 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
 
       {/* Main View Area */}
       <div className="flex-1 flex flex-col p-4 sm:p-5 overflow-hidden">
-          {/* Sub Navigation Tabs */}
+          {/* Sub Navigation Tabs (Unified Brand Orange Design System) */}
           <div className="flex items-center gap-2 mb-4 p-1 bg-slate-100 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 rounded-2xl">
             <button
               onClick={() => setSectionTab('search')}
+              style={sectionTab === 'search' ? { color: '#ffffff' } : undefined}
               className={`flex-1 py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer ${
                 sectionTab === 'search'
                   ? 'bg-[#f15a24] text-white shadow-md font-extrabold'
@@ -1963,9 +1985,10 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
 
             <button
               onClick={() => setSectionTab('favorites')}
+              style={sectionTab === 'favorites' ? { color: '#ffffff' } : undefined}
               className={`flex-1 py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer ${
                 sectionTab === 'favorites'
-                  ? 'bg-rose-500 text-white shadow-md font-extrabold'
+                  ? 'bg-[#f15a24] text-white shadow-md font-extrabold'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -1975,9 +1998,10 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
 
             <button
               onClick={() => setSectionTab('repertoire')}
+              style={sectionTab === 'repertoire' ? { color: '#ffffff' } : undefined}
               className={`flex-1 py-2 px-3 rounded-xl font-bold text-xs flex items-center justify-center gap-1.5 transition cursor-pointer ${
                 sectionTab === 'repertoire'
-                  ? 'bg-cyan-500 text-black shadow-md font-extrabold'
+                  ? 'bg-[#f15a24] text-white shadow-md font-extrabold'
                   : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
               }`}
             >
@@ -2032,15 +2056,15 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
                 {/* Intelligent Voice Search Button */}
                 <button
                   type="button"
-                  onClick={handleStartVoiceSearch}
+                  onClick={() => handleStartVoiceSearch('search')}
                   className={`p-2 rounded-xl transition cursor-pointer absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center justify-center ${
-                    isListeningVoice
+                    isListeningVoice && voiceTarget === 'search'
                       ? 'bg-[#f15a24] text-white animate-pulse shadow-md ring-2 ring-orange-300'
                       : 'text-slate-400 hover:text-[#f15a24] dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800'
                   }`}
-                  title={isListeningVoice ? 'Listening... speak movie name, artist, or song title' : 'Intelligent Voice Search (Movies, Artists, Songs)'}
+                  title={isListeningVoice && voiceTarget === 'search' ? 'Listening... speak movie name, artist, or song title' : 'Intelligent Voice Search (Movies, Artists, Songs)'}
                 >
-                  <Mic className={`w-4 h-4 ${isListeningVoice ? 'animate-bounce' : ''}`} />
+                  <Mic className={`w-4 h-4 ${isListeningVoice && voiceTarget === 'search' ? 'animate-bounce' : ''}`} />
                 </button>
                 {isLoadingResults && (
                   <Loader2 className="w-4 h-4 animate-spin text-[#f15a24] absolute right-20 top-1/2 -translate-y-1/2" />
@@ -2172,12 +2196,12 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
                                 onClick={() => toggleFavorite(song)}
                                 className={`p-2 rounded-xl border transition cursor-pointer ${
                                   isFavorite(song.id)
-                                    ? 'bg-rose-500/20 border-rose-500/40 text-rose-400'
-                                    : 'bg-slate-800/60 border-slate-700 text-slate-400 hover:text-rose-400'
+                                    ? 'bg-[#f15a24]/15 border-[#f15a24]/40 text-[#f15a24] dark:text-[#ff7a45]'
+                                    : 'bg-slate-800/60 border-slate-700 text-slate-400 hover:text-[#f15a24]'
                                 }`}
                                 title={isFavorite(song.id) ? 'Unlike' : 'Save to Favorites'}
                               >
-                                <Heart className={`w-4 h-4 ${isFavorite(song.id) ? 'fill-rose-500 text-rose-500' : ''}`} />
+                                <Heart className={`w-4 h-4 ${isFavorite(song.id) ? 'fill-[#f15a24] text-[#f15a24]' : ''}`} />
                               </button>
 
                               <button
@@ -2264,11 +2288,11 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
                                   onClick={() => toggleFavorite(song)}
                                   className={`p-1.5 rounded-lg border transition cursor-pointer ${
                                     isFavorite(song.id)
-                                      ? 'bg-rose-500/20 border-rose-500/40 text-rose-400'
-                                      : 'bg-slate-800 text-slate-500 hover:text-rose-400 border-slate-700'
+                                      ? 'bg-[#f15a24]/15 border-[#f15a24]/40 text-[#f15a24] dark:text-[#ff7a45]'
+                                      : 'bg-slate-800 text-slate-500 hover:text-[#f15a24] border-slate-700'
                                   }`}
                                 >
-                                  <Heart className={`w-3.5 h-3.5 ${isFavorite(song.id) ? 'fill-rose-500 text-rose-500' : ''}`} />
+                                  <Heart className={`w-3.5 h-3.5 ${isFavorite(song.id) ? 'fill-[#f15a24] text-[#f15a24]' : ''}`} />
                                 </button>
                                 <button
                                   onClick={() => handleSelectSong(song)}
@@ -2303,58 +2327,124 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
           {/* TAB 2: FAVORITES & LIKED SONGS */}
           {sectionTab === 'favorites' && (
             <div className="flex-1 flex flex-col overflow-hidden">
+              {/* Favorites Search Bar with Voice Search (matching Search tab) */}
+              {favorites.length > 0 && (
+                <form
+                  action="#"
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (document.activeElement instanceof HTMLElement) {
+                      document.activeElement.blur();
+                    }
+                  }}
+                  className="relative mb-3 shrink-0"
+                >
+                  <Search className="w-4 h-4 absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-500 pointer-events-none" />
+                  <input
+                    type="search"
+                    enterKeyHint="search"
+                    inputMode="search"
+                    placeholder="Search your favorites by song or artist..."
+                    value={favoritesSearchQuery}
+                    onChange={(e) => setFavoritesSearchQuery(e.target.value)}
+                    className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-2xl pl-10 pr-20 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-500 focus:outline-none focus:border-[#f15a24] shadow-inner"
+                  />
+                  {favoritesSearchQuery && (
+                    <button
+                      type="button"
+                      onClick={() => setFavoritesSearchQuery('')}
+                      className="p-1 rounded-full text-slate-500 hover:text-slate-900 dark:hover:text-white absolute right-11 top-1/2 -translate-y-1/2 transition cursor-pointer"
+                      title="Clear Favorites Search"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    onClick={() => handleStartVoiceSearch('favorites')}
+                    className={`p-1.5 rounded-xl transition cursor-pointer absolute right-2.5 top-1/2 -translate-y-1/2 flex items-center justify-center ${
+                      isListeningVoice && voiceTarget === 'favorites'
+                        ? 'bg-[#f15a24] text-white animate-pulse shadow-md ring-2 ring-orange-300'
+                        : 'text-slate-400 hover:text-[#f15a24] dark:hover:text-white hover:bg-slate-200 dark:hover:bg-slate-800'
+                    }`}
+                    title={isListeningVoice && voiceTarget === 'favorites' ? 'Listening... speak a favorite song or artist' : 'Voice Search Favorites'}
+                  >
+                    <Mic className={`w-4 h-4 ${isListeningVoice && voiceTarget === 'favorites' ? 'animate-bounce' : ''}`} />
+                  </button>
+                </form>
+              )}
+
               <div className="flex items-center justify-between text-[11px] font-bold tracking-wider uppercase text-slate-500 mb-3 px-1">
-                <span className="flex items-center gap-1.5 text-rose-400">
-                  <Heart className="w-3.5 h-3.5 fill-rose-500 text-rose-500" /> YOUR SAVED REPERTOIRE
+                <span className="flex items-center gap-1.5 text-[#f15a24] dark:text-[#ff7a45]">
+                  <Heart className="w-3.5 h-3.5 fill-[#f15a24] text-[#f15a24]" /> YOUR SAVED REPERTOIRE
                 </span>
-                <span>{favorites.length} SONGS</span>
+                <span>
+                  {favoritesSearchQuery.trim()
+                    ? `${filteredFavorites.length} OF ${favorites.length} SONGS`
+                    : `${favorites.length} SONGS`}
+                </span>
               </div>
 
               {favorites.length === 0 ? (
                 <div className="flex-1 flex flex-col items-center justify-center py-16 text-center text-slate-500">
-                  <div className="w-14 h-14 rounded-3xl bg-rose-500/10 border border-rose-500/20 flex items-center justify-center text-rose-400 mb-3 shadow-[0_0_20px_rgba(244,63,94,0.15)]">
+                  <div className="w-14 h-14 rounded-3xl bg-[#f15a24]/10 border border-[#f15a24]/25 flex items-center justify-center text-[#f15a24] mb-3 shadow-[0_0_20px_rgba(241,90,36,0.15)]">
                     <Heart className="w-7 h-7" />
                   </div>
-                  <h4 className="text-sm font-bold text-white mb-1">No Favorite Songs Yet</h4>
-                  <p className="text-xs text-slate-400 max-w-sm mb-4">
-                    Tap the ❤️ heart icon on any song or classical piece to save it here for instant access whenever you practice.
+                  <h4 className="text-sm font-bold text-slate-900 dark:text-white mb-1">No Favorite Songs Yet</h4>
+                  <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mb-4">
+                    Tap the heart icon on any song or classical piece to save it here for instant access whenever you practice.
                   </p>
                   <button
                     onClick={() => setSectionTab('repertoire')}
-                    className="px-4 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-white font-bold text-xs transition cursor-pointer"
+                    style={{ color: '#ffffff' }}
+                    className="px-4 py-2 rounded-xl bg-[#f15a24] hover:bg-[#d94816] text-white font-bold text-xs transition cursor-pointer shadow-sm"
                   >
                     Browse Repertoire Masterpieces
                   </button>
                 </div>
+              ) : filteredFavorites.length === 0 ? (
+                <div className="flex-1 flex flex-col items-center justify-center py-12 text-center text-slate-500">
+                  <Search className="w-8 h-8 text-[#f15a24]/60 mb-2" />
+                  <p className="text-sm font-bold text-slate-900 dark:text-white mb-1">
+                    No favorites match "{favoritesSearchQuery}"
+                  </p>
+                  <button
+                    onClick={() => setFavoritesSearchQuery('')}
+                    style={{ color: '#ffffff' }}
+                    className="mt-2 px-4 py-2 rounded-xl bg-[#f15a24] hover:bg-[#d94816] text-white font-bold text-xs transition cursor-pointer"
+                  >
+                    Clear Search
+                  </button>
+                </div>
               ) : (
                 <div className="flex-1 overflow-y-auto space-y-2.5 pr-1">
-                  {favorites.map((song) => (
+                  {filteredFavorites.map((song) => (
                     <div
                       key={song.id}
-                      className="group flex items-center justify-between p-3.5 rounded-2xl bg-slate-950/50 border border-slate-800/80 hover:bg-slate-800/50 hover:border-slate-700 transition"
+                      className="group flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800/80 hover:border-[#f15a24]/40 transition"
                     >
                       <div
                         onClick={() => handleSelectSong(song)}
                         className="flex items-center gap-3.5 flex-1 cursor-pointer min-w-0"
                       >
-                        <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-rose-600 to-pink-500 p-0.5 flex items-center justify-center font-bold text-white shadow-md shrink-0">
-                          <Music className="w-5 h-5 text-white" />
+                        <div className="w-10 h-10 rounded-xl bg-[#f15a24]/15 border border-[#f15a24]/30 flex items-center justify-center font-bold text-[#f15a24] dark:text-[#ff7a45] shrink-0">
+                          <Music className="w-5 h-5" />
                         </div>
                         <div className="truncate">
-                          <h3 className="font-bold text-sm text-white group-hover:text-rose-400 transition truncate flex items-center gap-2">
-                            <span>{song.title}</span>
+                          <h3 className="font-bold text-sm text-slate-900 dark:text-white group-hover:text-[#f15a24] dark:group-hover:text-[#ff7a45] transition truncate flex items-center gap-2">
+                            <span className="truncate">{song.title}</span>
                             {song.difficulty && (
-                              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-300 border border-rose-500/30 shrink-0">
+                              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#f15a24]/15 text-[#f15a24] dark:text-[#ff7a45] border border-[#f15a24]/30 shrink-0">
                                 {song.difficulty}
                               </span>
                             )}
                           </h3>
-                          <div className="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5 truncate">
+                          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5 truncate">
                             <span>{song.artist}</span>
-                            <span className="text-slate-600">•</span>
-                            <span className="text-xs text-rose-400 font-medium">{song.source}</span>
-                            <span className="text-slate-600">•</span>
-                            <span className="text-[10px] text-emerald-400 font-mono">⚡ Offline Ready</span>
+                            <span className="text-slate-400 dark:text-slate-600">•</span>
+                            <span className="text-xs text-[#f15a24] dark:text-[#ff7a45] font-medium">{song.source}</span>
+                            <span className="text-slate-400 dark:text-slate-600">•</span>
+                            <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono">⚡ Offline Ready</span>
                           </div>
                         </div>
                       </div>
@@ -2362,15 +2452,15 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
                       <div className="flex items-center gap-2 ml-3 shrink-0">
                         <button
                           onClick={() => toggleFavorite(song)}
-                          className="p-2 rounded-xl bg-rose-500/20 border border-rose-500/40 text-rose-400 hover:bg-rose-500/30 transition cursor-pointer"
+                          className="p-2 rounded-xl bg-[#f15a24]/15 border border-[#f15a24]/35 text-[#f15a24] dark:text-[#ff7a45] hover:bg-[#f15a24]/25 transition cursor-pointer"
                           title="Remove from favorites"
                         >
-                          <Heart className="w-4 h-4 fill-rose-500 text-rose-500" />
+                          <Heart className="w-4 h-4 fill-[#f15a24] text-[#f15a24]" />
                         </button>
 
                         <button
                           onClick={() => handleSelectSong(song)}
-                          className="text-[11px] font-mono px-3 py-1.5 rounded-xl bg-rose-500/15 text-rose-300 border border-rose-500/30 font-semibold group-hover:bg-rose-500/25 transition cursor-pointer"
+                          className="text-[11px] font-mono px-3 py-1.5 rounded-xl bg-[#f15a24]/15 text-[#f15a24] dark:text-[#ff7a45] border border-[#f15a24]/30 font-semibold group-hover:bg-[#f15a24]/25 transition cursor-pointer"
                         >
                           PLAY
                         </button>
@@ -2393,7 +2483,7 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
                   placeholder="Search pieces, artists, or styles (e.g. Tears in Heaven, Asturias, Kansas)..."
                   value={discoverSearchQuery}
                   onChange={(e) => setDiscoverSearchQuery(e.target.value)}
-                  className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-2xl pl-10 pr-9 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-500 focus:outline-none focus:border-cyan-500 shadow-inner"
+                  className="w-full bg-slate-100 dark:bg-slate-950 border border-slate-300 dark:border-slate-800 rounded-2xl pl-10 pr-9 py-2.5 text-xs sm:text-sm text-slate-900 dark:text-white placeholder-slate-500 focus:outline-none focus:border-[#f15a24] shadow-inner"
                 />
                 {discoverSearchQuery && (
                   <button
@@ -2416,29 +2506,33 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
                   { label: '✨ Travis Picking', query: 'Travis', filter: 'all' as RepertoireFilter },
                   { label: '🇪🇸 Spanish', query: 'Spanish', filter: 'all' as RepertoireFilter },
                   { label: '🌿 Acoustic Ballads', query: 'Acoustic', filter: 'all' as RepertoireFilter },
-                ].map((tag, idx) => (
-                  <button
-                    key={idx}
-                    onClick={() => {
-                      setRepertoireFilter(tag.filter);
-                      setDiscoverSearchQuery(tag.query);
-                    }}
-                    className={`px-2.5 py-1 rounded-xl font-bold whitespace-nowrap transition cursor-pointer border ${
-                      repertoireFilter === tag.filter && discoverSearchQuery === tag.query
-                        ? 'bg-cyan-500 text-black border-cyan-400 font-extrabold shadow-sm'
-                        : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                    }`}
-                  >
-                    {tag.label}
-                  </button>
-                ))}
+                ].map((tag, idx) => {
+                  const isTagActive = repertoireFilter === tag.filter && discoverSearchQuery === tag.query;
+                  return (
+                    <button
+                      key={idx}
+                      onClick={() => {
+                        setRepertoireFilter(tag.filter);
+                        setDiscoverSearchQuery(tag.query);
+                      }}
+                      style={isTagActive ? { color: '#ffffff' } : undefined}
+                      className={`px-2.5 py-1 rounded-xl font-bold whitespace-nowrap transition cursor-pointer border ${
+                        isTagActive
+                          ? 'bg-[#f15a24] text-white border-[#f15a24] font-extrabold shadow-sm'
+                          : 'bg-white dark:bg-slate-900 border-slate-300 dark:border-slate-800 text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                      }`}
+                    >
+                      {tag.label}
+                    </button>
+                  );
+                })}
               </div>
 
               {/* Pieces Grid & Online Discovery Bridge */}
               <div className="flex-1 overflow-y-auto space-y-3 pr-1">
                 {filteredRepertoire.length === 0 ? (
                   <div className="flex flex-col items-center justify-center py-12 text-center text-slate-500">
-                    <Sparkles className="w-10 h-10 text-cyan-400 mb-2 opacity-60" />
+                    <Sparkles className="w-10 h-10 text-[#f15a24] mb-2 opacity-70" />
                     <p className="text-sm font-bold text-slate-900 dark:text-white mb-1">
                       No local pieces found matching "{discoverSearchQuery}"
                     </p>
@@ -2450,7 +2544,8 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
                         setSearchQuery(discoverSearchQuery);
                         setSectionTab('search');
                       }}
-                      className="px-4 py-2.5 rounded-xl bg-cyan-500 text-black font-extrabold text-xs flex items-center gap-2 shadow-md hover:bg-cyan-400 active:scale-95 transition cursor-pointer"
+                      style={{ color: '#ffffff' }}
+                      className="px-4 py-2.5 rounded-xl bg-[#f15a24] text-white font-extrabold text-xs flex items-center gap-2 shadow-md hover:bg-[#d94816] active:scale-95 transition cursor-pointer"
                     >
                       <Search className="w-4 h-4" />
                       <span>Search Online for "{discoverSearchQuery}"</span>
@@ -2461,7 +2556,7 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
                     {filteredRepertoire.map((piece) => (
                       <div
                         key={piece.id}
-                        className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800/80 hover:border-cyan-500/50 shadow-sm transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 group"
+                        className="p-3.5 sm:p-4 rounded-2xl bg-white dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800/80 hover:border-[#f15a24]/50 shadow-sm transition flex flex-col sm:flex-row sm:items-center justify-between gap-3 group"
                       >
                         <div
                           onClick={() => handleSelectRepertoire(piece)}
@@ -2484,13 +2579,13 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
                               {piece.difficulty}
                             </span>
                             {piece.tabContent && (
-                              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-cyan-500/15 text-cyan-600 dark:text-cyan-300 border border-cyan-500/30 flex items-center gap-1">
+                              <span className="text-[10px] font-mono font-bold px-2 py-0.5 rounded bg-[#f15a24]/15 text-[#f15a24] dark:text-[#ff7a45] border border-[#f15a24]/30 flex items-center gap-1">
                                 <BookOpen className="w-3 h-3" /> 6-STR TAB
                               </span>
                             )}
                           </div>
 
-                          <h3 className="font-extrabold text-sm text-slate-900 dark:text-white group-hover:text-cyan-600 dark:group-hover:text-cyan-400 transition flex items-center gap-2">
+                          <h3 className="font-extrabold text-sm text-slate-900 dark:text-white group-hover:text-[#f15a24] dark:group-hover:text-[#ff7a45] transition flex items-center gap-2">
                             <span>{piece.title}</span>
                           </h3>
                           <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
@@ -2506,17 +2601,18 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
                             onClick={() => toggleFavorite(piece)}
                             className={`p-2 rounded-xl border transition cursor-pointer ${
                               isFavorite(piece.id)
-                                ? 'bg-rose-500/20 border-rose-500/40 text-rose-500 shadow-sm'
-                                : 'bg-slate-100 dark:bg-slate-800/80 border-slate-300 dark:border-slate-700 text-slate-400 hover:text-rose-500'
+                                ? 'bg-[#f15a24]/15 border-[#f15a24]/40 text-[#f15a24] shadow-sm'
+                                : 'bg-slate-100 dark:bg-slate-800/80 border-slate-300 dark:border-slate-700 text-slate-400 hover:text-[#f15a24]'
                             }`}
                             title={isFavorite(piece.id) ? 'Saved to Favorites' : 'Save to Favorites'}
                           >
-                            <Heart className={`w-4 h-4 ${isFavorite(piece.id) ? 'fill-rose-500 text-rose-500' : ''}`} />
+                            <Heart className={`w-4 h-4 ${isFavorite(piece.id) ? 'fill-[#f15a24] text-[#f15a24]' : ''}`} />
                           </button>
 
                           <button
                             onClick={() => handleSelectRepertoire(piece)}
-                            className="px-3.5 py-1.5 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-black font-extrabold text-xs font-mono tracking-wider transition cursor-pointer shadow-md"
+                            style={{ color: '#ffffff' }}
+                            className="px-3.5 py-1.5 rounded-xl bg-[#f15a24] hover:bg-[#d94816] text-white font-extrabold text-xs font-mono tracking-wider transition cursor-pointer shadow-md"
                           >
                             PLAY STUDY
                           </button>
@@ -2525,7 +2621,7 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
                     ))}
 
                     {/* Online Library Discovery Banner */}
-                    <div className="p-4 rounded-2xl bg-gradient-to-r from-emerald-500/10 via-teal-500/10 to-cyan-500/10 border border-emerald-500/20 text-center my-3">
+                    <div className="p-4 rounded-2xl bg-gradient-to-r from-[#f15a24]/10 via-amber-500/10 to-[#f15a24]/5 border border-[#f15a24]/25 text-center my-3">
                       <p className="font-bold text-xs text-slate-900 dark:text-white mb-1">
                         Looking for any other song in the world?
                       </p>
@@ -2534,7 +2630,8 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
                       </p>
                       <button
                         onClick={() => setSectionTab('search')}
-                        className="px-4 py-2 rounded-xl bg-emerald-500 text-black font-extrabold text-xs shadow-md hover:bg-emerald-400 active:scale-95 transition cursor-pointer inline-flex items-center gap-1.5"
+                        style={{ color: '#ffffff' }}
+                        className="px-4 py-2 rounded-xl bg-[#f15a24] text-white font-extrabold text-xs shadow-md hover:bg-[#d94816] active:scale-95 transition cursor-pointer inline-flex items-center gap-1.5"
                       >
                         <Search className="w-3.5 h-3.5" />
                         <span>Search Millions of Songs Online</span>
