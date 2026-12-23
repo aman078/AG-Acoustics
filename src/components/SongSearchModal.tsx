@@ -2188,24 +2188,27 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
                               <div className="w-10 h-10 rounded-xl bg-gradient-to-tr from-[#f15a24] to-amber-500 p-0.5 flex items-center justify-center font-bold text-white shadow-md shrink-0">
                                 <Guitar className="w-5 h-5 text-white" />
                               </div>
-                              <div className="truncate">
-                                <h3 className="font-bold text-sm text-white group-hover:text-[#f15a24] transition truncate flex items-center gap-2">
-                                  <span>{song.title}</span>
-                                  {song.difficulty && (
-                                    <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0">
-                                      {song.difficulty}
-                                    </span>
-                                  )}
+                              <div className="min-w-0 flex-1">
+                                <h3 className="font-bold text-sm text-white group-hover:text-[#f15a24] transition leading-snug line-clamp-2">
+                                  {song.title}
                                 </h3>
-                                <div className="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5 truncate">
-                                  <span>{song.artist}</span>
+                                <div className="text-xs text-slate-400 flex items-center gap-1.5 mt-0.5 flex-wrap">
+                                  <span className="truncate">{song.artist}</span>
                                   <span className="text-slate-600">•</span>
                                   <span className="text-xs text-[#f15a24] font-medium">{song.source}</span>
+                                  {song.difficulty && (
+                                    <>
+                                      <span className="text-slate-600">•</span>
+                                      <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-amber-500/15 text-amber-400 border border-amber-500/30 shrink-0">
+                                        {song.difficulty}
+                                      </span>
+                                    </>
+                                  )}
                                 </div>
                               </div>
                             </div>
 
-                            <div className="flex items-center gap-2 ml-3 shrink-0">
+                            <div className="flex items-center ml-2.5 shrink-0">
                               <button
                                 onClick={() => toggleFavorite(song)}
                                 className={`p-2 rounded-xl border transition cursor-pointer ${
@@ -2216,13 +2219,6 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
                                 title={isFavorite(song.id) ? 'Unlike' : 'Save to Favorites'}
                               >
                                 <Heart className={`w-4 h-4 ${isFavorite(song.id) ? 'fill-[#f15a24] text-[#f15a24]' : ''}`} />
-                              </button>
-
-                              <button
-                                onClick={() => handleSelectSong(song)}
-                                className="text-[11px] font-mono px-3 py-1.5 rounded-xl bg-[#f15a24]/15 text-[#f15a24] dark:text-[#ff7a45] border border-[#f15a24]/30 font-semibold group-hover:bg-[#f15a24]/25 transition cursor-pointer"
-                              >
-                                PLAY
                               </button>
                             </div>
                           </div>
@@ -2289,30 +2285,24 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
                                 <div className="w-8 h-8 rounded-lg bg-[#f15a24]/10 border border-[#f15a24]/20 flex items-center justify-center text-[#f15a24] shrink-0">
                                   <Guitar className="w-4 h-4" />
                                 </div>
-                                <div className="truncate">
-                                  <h4 className="text-xs font-bold text-white group-hover:text-[#f15a24] transition truncate">
+                                <div className="min-w-0 flex-1">
+                                  <h4 className="text-sm font-bold text-white group-hover:text-[#f15a24] transition leading-snug line-clamp-2">
                                     {song.title}
                                   </h4>
                                   <p className="text-[11px] text-slate-400 truncate">{song.artist}</p>
                                 </div>
                               </div>
 
-                              <div className="flex items-center gap-2 ml-2 shrink-0">
+                              <div className="flex items-center ml-2 shrink-0">
                                 <button
                                   onClick={() => toggleFavorite(song)}
-                                  className={`p-1.5 rounded-lg border transition cursor-pointer ${
+                                  className={`p-2 rounded-xl border transition cursor-pointer ${
                                     isFavorite(song.id)
                                       ? 'bg-[#f15a24]/15 border-[#f15a24]/40 text-[#f15a24] dark:text-[#ff7a45]'
                                       : 'bg-slate-800 text-slate-500 hover:text-[#f15a24] border-slate-700'
                                   }`}
                                 >
                                   <Heart className={`w-3.5 h-3.5 ${isFavorite(song.id) ? 'fill-[#f15a24] text-[#f15a24]' : ''}`} />
-                                </button>
-                                <button
-                                  onClick={() => handleSelectSong(song)}
-                                  className="text-[11px] font-mono px-2.5 py-1 rounded-lg bg-[#f15a24]/15 text-[#f15a24] dark:text-[#ff7a45] border border-[#f15a24]/30 cursor-pointer hover:bg-[#f15a24]/25 transition"
-                                >
-                                  PLAY
                                 </button>
                               </div>
                             </div>
@@ -2444,39 +2434,35 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
                         <div className="w-10 h-10 rounded-xl bg-[#f15a24]/15 border border-[#f15a24]/30 flex items-center justify-center font-bold text-[#f15a24] dark:text-[#ff7a45] shrink-0">
                           <Music className="w-5 h-5" />
                         </div>
-                        <div className="truncate">
-                          <h3 className="font-bold text-sm text-slate-900 dark:text-white group-hover:text-[#f15a24] dark:group-hover:text-[#ff7a45] transition truncate flex items-center gap-2">
-                            <span className="truncate">{song.title}</span>
-                            {song.difficulty && (
-                              <span className="text-[10px] font-mono px-2 py-0.5 rounded-full bg-[#f15a24]/15 text-[#f15a24] dark:text-[#ff7a45] border border-[#f15a24]/30 shrink-0">
-                                {song.difficulty}
-                              </span>
-                            )}
+                        <div className="min-w-0 flex-1">
+                          <h3 className="font-bold text-sm text-slate-900 dark:text-white group-hover:text-[#f15a24] dark:group-hover:text-[#ff7a45] transition leading-snug line-clamp-2">
+                            {song.title}
                           </h3>
-                          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5 truncate">
-                            <span>{song.artist}</span>
+                          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5 flex-wrap">
+                            <span className="truncate">{song.artist}</span>
                             <span className="text-slate-400 dark:text-slate-600">•</span>
                             <span className="text-xs text-[#f15a24] dark:text-[#ff7a45] font-medium">{song.source}</span>
+                            {song.difficulty && (
+                              <>
+                                <span className="text-slate-400 dark:text-slate-600">•</span>
+                                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[#f15a24]/12 text-[#f15a24] dark:text-[#ff7a45] border border-[#f15a24]/25 shrink-0">
+                                  {song.difficulty}
+                                </span>
+                              </>
+                            )}
                             <span className="text-slate-400 dark:text-slate-600">•</span>
                             <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono">⚡ Offline Ready</span>
                           </div>
                         </div>
                       </div>
 
-                      <div className="flex items-center gap-2 ml-3 shrink-0">
+                      <div className="flex items-center ml-2.5 shrink-0">
                         <button
                           onClick={() => toggleFavorite(song)}
                           className="p-2 rounded-xl bg-[#f15a24]/15 border border-[#f15a24]/35 text-[#f15a24] dark:text-[#ff7a45] hover:bg-[#f15a24]/25 transition cursor-pointer"
                           title="Remove from favorites"
                         >
                           <Heart className="w-4 h-4 fill-[#f15a24] text-[#f15a24]" />
-                        </button>
-
-                        <button
-                          onClick={() => handleSelectSong(song)}
-                          className="text-[11px] font-mono px-3 py-1.5 rounded-xl bg-[#f15a24]/15 text-[#f15a24] dark:text-[#ff7a45] border border-[#f15a24]/30 font-semibold group-hover:bg-[#f15a24]/25 transition cursor-pointer"
-                        >
-                          PLAY
                         </button>
                       </div>
                     </div>
