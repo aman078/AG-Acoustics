@@ -1,0 +1,1 @@
+import{b as e}from"./index-CAn90H4d.js";var t=class extends e{async show(e){}async hide(e){}};export{t as SplashScreenWeb};

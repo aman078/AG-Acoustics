@@ -1131,137 +1131,151 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
     return (
       <div className="song-sheet-container fixed inset-0 z-[100] w-full h-full bg-white dark:bg-[#08090D] flex flex-col overflow-hidden text-slate-950 dark:text-slate-100 select-text">
         {/* Fullscreen Sticky Header with iOS Notch Safe Area Inset */}
-        <div className="song-player-header flex items-center justify-between gap-2 px-2.5 sm:px-6 pt-[max(10px,env(safe-area-inset-top,0px))] pb-2.5 border-b border-slate-200 dark:border-slate-800/80 bg-white/95 dark:bg-slate-950/95 backdrop-blur-xl shrink-0 z-20 overflow-x-clip">
-          <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
-            <button
-              onClick={() => {
-                setSelectedSong(null);
-                stopAutoScrollAndCountdown();
-                setTransposeOffset(0);
-                setInspectChord(null);
-              }}
-              className="px-2 sm:px-2.5 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-200 transition cursor-pointer flex items-center gap-1 shrink-0 font-bold text-xs shadow-sm"
-              title="Back to Song Search"
-            >
-              <ChevronLeft className="w-4 h-4" />
-              <span className="hidden sm:inline">SONGS</span>
-            </button>
-            <div className="min-w-0 flex-1">
-              <h2 className="text-xs sm:text-base font-extrabold text-slate-900 dark:text-white truncate flex items-center gap-2">
-                <span className="truncate">{selectedSong.title}</span>
-                {selectedSong.difficulty && (
-                  <span className="hidden sm:inline-block text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 border border-emerald-500/30 shrink-0">
-                    {selectedSong.difficulty}
-                  </span>
-                )}
-              </h2>
-              <div className="text-[10px] sm:text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 sm:gap-2 overflow-hidden whitespace-nowrap">
-                <span className="text-slate-800 dark:text-slate-300 font-medium truncate">{selectedSong.artist}</span>
-                <span className="shrink-0">•</span>
-                <span className="shrink-0">Key: <strong className="text-cyan-600 dark:text-cyan-400">{selectedSong.key}</strong></span>
-                <span className="hidden sm:inline shrink-0">•</span>
-                <span className="hidden sm:inline shrink-0">Capo: <strong className="text-emerald-600 dark:text-emerald-400">{selectedSong.capo}</strong></span>
-                {isCurrentSongOffline && (
-                  <span className="hidden sm:inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30 shrink-0">
-                    ⚡ Offline Saved
-                  </span>
-                )}
-                <span className="hidden md:inline-flex items-center gap-1 text-[10px] font-mono px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30 font-semibold shrink-0" title="Screen timeout is paused while viewing this song">
-                  ⚡ Screen Awake
-                </span>
+        <div className="song-player-header flex flex-col border-b border-slate-200 dark:border-slate-800/80 bg-white/95 dark:bg-slate-950/95 backdrop-blur-xl shrink-0 z-20 overflow-x-clip">
+          {/* Row 1: Navigation, Title/Artist & Action Buttons */}
+          <div className="flex items-center justify-between gap-2 px-2.5 sm:px-6 pt-[max(10px,env(safe-area-inset-top,0px))] pb-2">
+            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1">
+              <button
+                onClick={() => {
+                  setSelectedSong(null);
+                  stopAutoScrollAndCountdown();
+                  setTransposeOffset(0);
+                  setInspectChord(null);
+                }}
+                className="px-2 sm:px-2.5 py-1.5 rounded-xl bg-slate-200 dark:bg-slate-800 hover:bg-slate-300 dark:hover:bg-slate-700 text-slate-900 dark:text-slate-200 transition cursor-pointer flex items-center gap-1 shrink-0 font-bold text-xs shadow-sm"
+                title="Back to Song Search"
+              >
+                <ChevronLeft className="w-4 h-4" />
+                <span className="hidden sm:inline">SONGS</span>
+              </button>
+              <div className="min-w-0 flex-1">
+                <h2 className="text-xs sm:text-base font-extrabold text-slate-900 dark:text-white truncate">
+                  {selectedSong.title}
+                </h2>
+                <div className="text-[11px] sm:text-xs text-slate-600 dark:text-slate-400 font-medium truncate">
+                  {selectedSong.artist}
+                </div>
               </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
+              {/* Quick Vocal Record Button inside Song Sheet (works while scrolling!) */}
+              <button
+                onClick={() => {
+                  if (isGlobalRecording) {
+                    stopGlobalRecording();
+                  } else {
+                    startGlobalRecording({
+                      songTitle: selectedSong.title,
+                      songArtist: selectedSong.artist,
+                      sourceTab: 'songs',
+                    });
+                  }
+                }}
+                style={isGlobalRecording ? { color: '#ffffff' } : undefined}
+                className={`px-2 sm:px-2.5 py-1.5 rounded-xl border font-mono font-bold text-xs flex items-center gap-1.5 transition cursor-pointer ${
+                  isGlobalRecording
+                    ? 'bg-rose-600 hover:bg-rose-700 border-rose-500 text-white animate-pulse shadow-[0_0_15px_rgba(225,29,72,0.4)]'
+                    : 'bg-[#f15a24]/15 hover:bg-[#f15a24]/25 border-[#f15a24]/40 text-[#f15a24] dark:text-[#ff7a45]'
+                }`}
+                title={isGlobalRecording ? 'Stop & Save Vocal Take' : `Record Singing along with ${selectedSong.title}`}
+              >
+                {isGlobalRecording ? (
+                  <>
+                    <Square className="w-3.5 h-3.5 fill-white shrink-0" />
+                    <span className="text-[11px] font-black">{formatTakeTimer(globalRecElapsedSec)}</span>
+                  </>
+                ) : (
+                  <>
+                    <Mic className="w-3.5 h-3.5 shrink-0" />
+                    <span className="hidden sm:inline">REC</span>
+                  </>
+                )}
+              </button>
+
+              {/* Saved Takes Drawer Button inside Song Sheet */}
+              <button
+                onClick={() => setIsTakesDrawerOpen(true)}
+                className="relative p-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-[#f15a24] transition cursor-pointer"
+                title={`Open Saved Recordings (${savedTakes.length})`}
+              >
+                <FileAudio className="w-4 h-4" />
+                {savedTakes.length > 0 && (
+                  <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#f15a24] text-white text-[9px] font-mono font-black flex items-center justify-center shadow-xs">
+                    {savedTakes.length}
+                  </span>
+                )}
+              </button>
+
+              {/* View Mode Toggle: Chords vs 6-String Tab */}
+              {selectedSong.tabContent && (
+                <div className="flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800">
+                  <button
+                    onClick={() => setSheetViewMode('chords')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                      sheetViewMode === 'chords'
+                        ? 'bg-emerald-500 text-black shadow-sm font-extrabold'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <Guitar className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">Chords</span>
+                  </button>
+                  <button
+                    onClick={() => setSheetViewMode('tab')}
+                    className={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
+                      sheetViewMode === 'tab'
+                        ? 'bg-cyan-500 text-black shadow-sm font-extrabold'
+                        : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                    }`}
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span className="hidden sm:inline">6-Str Tab</span>
+                  </button>
+                </div>
+              )}
+
+              {/* Like / Favorite Button */}
+              <button
+                onClick={() => toggleFavorite(selectedSong)}
+                className={`p-2 rounded-xl border transition cursor-pointer ${
+                  isFavorite(selectedSong.id)
+                    ? 'bg-[#f15a24]/15 border-[#f15a24]/40 text-[#f15a24] dark:text-[#ff7a45] shadow-sm'
+                    : 'bg-slate-100 dark:bg-slate-800/80 border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-[#f15a24]'
+                }`}
+                title={isFavorite(selectedSong.id) ? 'Saved to Favorites' : 'Save Song'}
+              >
+                <Heart className={`w-4 h-4 ${isFavorite(selectedSong.id) ? 'fill-[#f15a24] text-[#f15a24]' : ''}`} />
+              </button>
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 sm:gap-2 shrink-0">
-            {/* Quick Vocal Record Button inside Song Sheet (works while scrolling!) */}
-            <button
-              onClick={() => {
-                if (isGlobalRecording) {
-                  stopGlobalRecording();
-                } else {
-                  startGlobalRecording({
-                    songTitle: selectedSong.title,
-                    songArtist: selectedSong.artist,
-                    sourceTab: 'songs',
-                  });
-                }
-              }}
-              style={isGlobalRecording ? { color: '#ffffff' } : undefined}
-              className={`px-2 sm:px-2.5 py-1.5 rounded-xl border font-mono font-bold text-xs flex items-center gap-1.5 transition cursor-pointer ${
-                isGlobalRecording
-                  ? 'bg-rose-600 hover:bg-rose-700 border-rose-500 text-white animate-pulse shadow-[0_0_15px_rgba(225,29,72,0.4)]'
-                  : 'bg-[#f15a24]/15 hover:bg-[#f15a24]/25 border-[#f15a24]/40 text-[#f15a24] dark:text-[#ff7a45]'
-              }`}
-              title={isGlobalRecording ? 'Stop & Save Vocal Take' : `Record Singing along with ${selectedSong.title}`}
-            >
-              {isGlobalRecording ? (
-                <>
-                  <Square className="w-3.5 h-3.5 fill-white shrink-0" />
-                  <span className="text-[11px] font-black">{formatTakeTimer(globalRecElapsedSec)}</span>
-                </>
-              ) : (
-                <>
-                  <Mic className="w-3.5 h-3.5 shrink-0" />
-                  <span className="hidden sm:inline">REC</span>
-                </>
-              )}
-            </button>
-
-            {/* Saved Takes Drawer Button inside Song Sheet */}
-            <button
-              onClick={() => setIsTakesDrawerOpen(true)}
-              className="relative p-2 rounded-xl bg-slate-100 dark:bg-slate-800/80 border border-slate-300 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:text-[#f15a24] transition cursor-pointer"
-              title={`Open Saved Recordings (${savedTakes.length})`}
-            >
-              <FileAudio className="w-4 h-4" />
-              {savedTakes.length > 0 && (
-                <span className="absolute -top-1 -right-1 min-w-[16px] h-4 px-1 rounded-full bg-[#f15a24] text-white text-[9px] font-mono font-black flex items-center justify-center shadow-xs">
-                  {savedTakes.length}
-                </span>
-              )}
-            </button>
-
-            {/* View Mode Toggle: Chords vs 6-String Tab */}
-            {selectedSong.tabContent && (
-              <div className="flex items-center p-0.5 rounded-xl bg-slate-100 dark:bg-slate-900 border border-slate-300 dark:border-slate-800">
-                <button
-                  onClick={() => setSheetViewMode('chords')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
-                    sheetViewMode === 'chords'
-                      ? 'bg-emerald-500 text-black shadow-sm font-extrabold'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  <Guitar className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">Chords</span>
-                </button>
-                <button
-                  onClick={() => setSheetViewMode('tab')}
-                  className={`px-2.5 py-1 rounded-lg text-xs font-bold transition flex items-center gap-1 cursor-pointer ${
-                    sheetViewMode === 'tab'
-                      ? 'bg-cyan-500 text-black shadow-sm font-extrabold'
-                      : 'text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
-                  }`}
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  <span className="hidden sm:inline">6-Str Tab</span>
-                </button>
-              </div>
+          {/* Row 2: Dedicated Song Metadata Strip (Capo, Key, Difficulty, Offline, Screen Awake — visible on ALL screens including iPhone SE & Pixel) */}
+          <div className="song-meta-strip flex items-center gap-1.5 sm:gap-2 px-2.5 sm:px-6 pb-2 overflow-x-auto scrollbar-none text-[10px] sm:text-[11px] font-mono">
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-300 border border-emerald-500/30 font-bold shrink-0">
+              <span>Capo:</span>
+              <strong className="font-extrabold">{selectedSong.capo || 'No Capo'}</strong>
+            </span>
+            <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800/90 text-slate-700 dark:text-slate-300 border border-slate-300/80 dark:border-slate-700 font-semibold shrink-0">
+              <span>Key:</span>
+              <strong className="text-slate-900 dark:text-white font-bold">{selectedSong.key}</strong>
+            </span>
+            {selectedSong.difficulty && (
+              <span className="inline-flex items-center px-2 py-0.5 rounded-full bg-[#f15a24]/12 text-[#c23b0a] dark:text-[#ff7a45] border border-[#f15a24]/30 font-bold shrink-0">
+                {selectedSong.difficulty}
+              </span>
             )}
-
-            {/* Like / Favorite Button */}
-            <button
-              onClick={() => toggleFavorite(selectedSong)}
-              className={`p-2 rounded-xl border transition cursor-pointer ${
-                isFavorite(selectedSong.id)
-                  ? 'bg-[#f15a24]/15 border-[#f15a24]/40 text-[#f15a24] dark:text-[#ff7a45] shadow-sm'
-                  : 'bg-slate-100 dark:bg-slate-800/80 border-slate-300 dark:border-slate-700 text-slate-500 dark:text-slate-400 hover:text-[#f15a24]'
-              }`}
-              title={isFavorite(selectedSong.id) ? 'Saved to Favorites' : 'Save Song'}
+            {isCurrentSongOffline && (
+              <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 border border-emerald-500/30 font-semibold shrink-0">
+                ⚡ Offline Saved
+              </span>
+            )}
+            <span
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-500/12 text-amber-800 dark:text-amber-300 border border-amber-500/30 font-semibold shrink-0"
+              title="Screen timeout is paused while viewing this song"
             >
-              <Heart className={`w-4 h-4 ${isFavorite(selectedSong.id) ? 'fill-[#f15a24] text-[#f15a24]' : ''}`} />
-            </button>
+              ⚡ Screen Awake
+            </span>
           </div>
         </div>
 
