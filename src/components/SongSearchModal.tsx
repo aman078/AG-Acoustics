@@ -2425,34 +2425,22 @@ export const SongSearchModal: React.FC<SongSearchModalProps> = ({
                   {filteredFavorites.map((song) => (
                     <div
                       key={song.id}
-                      className="group flex items-center justify-between p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800/80 hover:border-[#f15a24]/40 transition"
+                      className="group flex items-center justify-between px-3 py-2.5 rounded-2xl bg-slate-50 dark:bg-slate-950/50 border border-slate-200 dark:border-slate-800/80 hover:border-[#f15a24]/40 transition"
                     >
                       <div
                         onClick={() => handleSelectSong(song)}
-                        className="flex items-center gap-3.5 flex-1 cursor-pointer min-w-0"
+                        className="flex items-center gap-3 flex-1 cursor-pointer min-w-0"
                       >
-                        <div className="w-10 h-10 rounded-xl bg-[#f15a24]/15 border border-[#f15a24]/30 flex items-center justify-center font-bold text-[#f15a24] dark:text-[#ff7a45] shrink-0">
-                          <Music className="w-5 h-5" />
+                        <div className="w-9 h-9 rounded-xl bg-[#f15a24]/15 border border-[#f15a24]/30 flex items-center justify-center font-bold text-[#f15a24] dark:text-[#ff7a45] shrink-0">
+                          <Music className="w-4 h-4" />
                         </div>
                         <div className="min-w-0 flex-1">
                           <h3 className="font-bold text-sm text-slate-900 dark:text-white group-hover:text-[#f15a24] dark:group-hover:text-[#ff7a45] transition leading-snug line-clamp-2">
                             {song.title}
                           </h3>
-                          <div className="text-xs text-slate-500 dark:text-slate-400 flex items-center gap-1.5 mt-0.5 flex-wrap">
-                            <span className="truncate">{song.artist}</span>
-                            <span className="text-slate-400 dark:text-slate-600">•</span>
-                            <span className="text-xs text-[#f15a24] dark:text-[#ff7a45] font-medium">{song.source}</span>
-                            {song.difficulty && (
-                              <>
-                                <span className="text-slate-400 dark:text-slate-600">•</span>
-                                <span className="text-[10px] font-mono px-1.5 py-0.2 rounded bg-[#f15a24]/12 text-[#f15a24] dark:text-[#ff7a45] border border-[#f15a24]/25 shrink-0">
-                                  {song.difficulty}
-                                </span>
-                              </>
-                            )}
-                            <span className="text-slate-400 dark:text-slate-600">•</span>
-                            <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-mono">⚡ Offline Ready</span>
-                          </div>
+                          <p className="text-xs text-slate-500 dark:text-slate-400 truncate mt-0.5">
+                            {song.artist}
+                          </p>
                         </div>
                       </div>
 
