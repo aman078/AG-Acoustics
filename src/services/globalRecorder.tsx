@@ -1,4 +1,6 @@
 import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Capacitor } from '@capacitor/core';
+import { Directory, Filesystem } from '@capacitor/filesystem';
 import { deleteHumAudioBlob, getHumAudioBlob, saveHumAudioBlob } from './humStorage';
 
 export interface SavedVoiceTake {
@@ -10,6 +12,7 @@ export interface SavedVoiceTake {
   createdAt: number;
   durationSec: number;
   mimeType: string;
+  savedFilePath?: string;
 }
 
 export interface StartRecordingOptions {
@@ -26,6 +29,9 @@ interface GlobalRecorderContextValue {
   micError: string | null;
   recordingLabel: string | null;
   savedTakes: SavedVoiceTake[];
+  autoSaveToDevice: boolean;
+  setAutoSaveToDevice: (enabled: boolean) => void;
+  exportNotice: string | null;
   isTakesDrawerOpen: boolean;
   setIsTakesDrawerOpen: (open: boolean) => void;
   lastSavedTake: SavedVoiceTake | null;
@@ -45,6 +51,7 @@ interface GlobalRecorderContextValue {
 }
 
 const TAKES_STORAGE_KEY = 'agsoft_voice_takes_v1';
+const AUTO_SAVE_KEY = 'agsoft_auto_save_takes_v1';
 const MAX_RECORDING_SEC = 900; // 15 minutes max safety cap for full songs
 
 const GlobalRecorderContext = createContext<GlobalRecorderContextValue | null>(null);
@@ -88,6 +95,81 @@ function computeRms(buf: Float32Array): number {
   return Math.sqrt(sum / buf.length);
 }
 
+function blobToBase64(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onloadend = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      const commaIdx = result.indexOf(',');
+      resolve(commaIdx >= 0 ? result.slice(commaIdx + 1) : result);
+    };
+    reader.onerror = () => reject(reader.error || new Error('Failed to read audio blob'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+function buildSafeFileName(title: string, mimeType: string, uniqueSuffix?: string): string {
+  const ext = getFileExtensionForMime(mimeType);
+  const cleaned = (title || 'agsoft-recording')
+    .replace(/[^a-z0-9-_ ]/gi, '')
+    .trim()
+    .replace(/\s+/g, ' ');
+  const base = cleaned || 'agsoft-recording';
+  return uniqueSuffix ? `${base}-${uniqueSuffix}.${ext}` : `${base}.${ext}`;
+}
+
+async function saveTakeBlobToDevice(
+  blob: Blob,
+  title: string,
+  mimeType: string,
+  uniqueSuffix?: string
+): Promise<string | null> {
+  const fileName = buildSafeFileName(title, blob.type || mimeType, uniqueSuffix);
+
+  if (Capacitor.isNativePlatform()) {
+    try {
+      const base64Data = await blobToBase64(blob);
+      const folderPath = `AGSoft Acoustics/${fileName}`;
+      await Filesystem.writeFile({
+        path: folderPath,
+        data: base64Data,
+        directory: Directory.Documents,
+        recursive: true,
+      });
+      return `Documents/${folderPath}`;
+    } catch {
+      try {
+        const base64Data = await blobToBase64(blob);
+        await Filesystem.writeFile({
+          path: fileName,
+          data: base64Data,
+          directory: Directory.Data,
+          recursive: true,
+        });
+        return `App Data/${fileName}`;
+      } catch (err) {
+        console.warn('Native filesystem save failed:', err);
+        return null;
+      }
+    }
+  }
+
+  try {
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = fileName;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1500);
+    return fileName;
+  } catch (err) {
+    console.warn('Browser download failed:', err);
+    return null;
+  }
+}
+
 export const GlobalRecorderProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [isRecording, setIsRecording] = useState(false);
   const [elapsedSec, setElapsedSec] = useState(0);
@@ -103,6 +185,32 @@ export const GlobalRecorderProvider: React.FC<{ children: React.ReactNode }> = (
       return [];
     }
   });
+
+  const [autoSaveToDevice, setAutoSaveToDeviceState] = useState<boolean>(() => {
+    try {
+      const raw = localStorage.getItem(AUTO_SAVE_KEY);
+      return raw === null ? true : raw === 'true';
+    } catch {
+      return true;
+    }
+  });
+  const autoSaveRef = useRef<boolean>(autoSaveToDevice);
+  const [exportNotice, setExportNotice] = useState<string | null>(null);
+  const exportNoticeTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const showExportNotice = useCallback((message: string) => {
+    setExportNotice(message);
+    if (exportNoticeTimerRef.current) clearTimeout(exportNoticeTimerRef.current);
+    exportNoticeTimerRef.current = setTimeout(() => setExportNotice(null), 4500);
+  }, []);
+
+  const setAutoSaveToDevice = useCallback((enabled: boolean) => {
+    setAutoSaveToDeviceState(enabled);
+    autoSaveRef.current = enabled;
+    try {
+      localStorage.setItem(AUTO_SAVE_KEY, String(enabled));
+    } catch {}
+  }, []);
 
   const [isTakesDrawerOpen, setIsTakesDrawerOpen] = useState(false);
   const [lastSavedTake, setLastSavedTake] = useState<SavedVoiceTake | null>(null);
@@ -317,6 +425,20 @@ export const GlobalRecorderProvider: React.FC<{ children: React.ReactNode }> = (
           const newId = `take-${Date.now()}`;
           await saveHumAudioBlob(newId, blob);
 
+          let savedFilePath: string | undefined;
+          if (autoSaveRef.current) {
+            const suffix = String(Date.now()).slice(-4);
+            const path = await saveTakeBlobToDevice(blob, pendingMetaRef.current.title, actualMime, suffix);
+            if (path) {
+              savedFilePath = path;
+              showExportNotice(
+                Capacitor.isNativePlatform()
+                  ? `Saved to ${path}`
+                  : `Downloaded ${path}`
+              );
+            }
+          }
+
           const savedTake: SavedVoiceTake = {
             id: newId,
             title: pendingMetaRef.current.title,
@@ -326,6 +448,7 @@ export const GlobalRecorderProvider: React.FC<{ children: React.ReactNode }> = (
             createdAt: Date.now(),
             durationSec,
             mimeType: actualMime,
+            savedFilePath,
           };
 
           setSavedTakes((prev) => [savedTake, ...prev].slice(0, 50));
@@ -436,17 +559,17 @@ export const GlobalRecorderProvider: React.FC<{ children: React.ReactNode }> = (
   const downloadTake = useCallback(async (take: SavedVoiceTake) => {
     const blob = await getHumAudioBlob(take.id);
     if (!blob) return;
-    const ext = getFileExtensionForMime(blob.type || take.mimeType);
-    const safeName = (take.title || 'agsoft-recording').replace(/[^a-z0-9-_ ]/gi, '').trim() || 'agsoft-recording';
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `${safeName}.${ext}`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-  }, []);
+    const savedPath = await saveTakeBlobToDevice(blob, take.title, blob.type || take.mimeType);
+    if (savedPath) {
+      showExportNotice(
+        Capacitor.isNativePlatform()
+          ? `Saved to ${savedPath}`
+          : `Downloaded ${savedPath}`
+      );
+    } else {
+      setMicError('Could not save recording to phone storage.');
+    }
+  }, [showExportNotice]);
 
   return (
     <GlobalRecorderContext.Provider
@@ -457,6 +580,9 @@ export const GlobalRecorderProvider: React.FC<{ children: React.ReactNode }> = (
         micError,
         recordingLabel,
         savedTakes,
+        autoSaveToDevice,
+        setAutoSaveToDevice,
+        exportNotice,
         isTakesDrawerOpen,
         setIsTakesDrawerOpen,
         lastSavedTake,

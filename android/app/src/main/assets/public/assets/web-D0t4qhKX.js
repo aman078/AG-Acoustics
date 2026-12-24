@@ -1,1 +1,0 @@
-import{b as e}from"./index-DavyVhB6.js";var t=class extends e{async show(e){}async hide(e){}};export{t as SplashScreenWeb};

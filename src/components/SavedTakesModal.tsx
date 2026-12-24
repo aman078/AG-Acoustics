@@ -23,6 +23,9 @@ export const SavedTakesModal: React.FC<SavedTakesModalProps> = ({ onBeforeStartR
     isTakesDrawerOpen,
     setIsTakesDrawerOpen,
     savedTakes,
+    autoSaveToDevice,
+    setAutoSaveToDevice,
+    exportNotice,
     isRecording,
     elapsedSec,
     activeTakeId,
@@ -120,6 +123,43 @@ export const SavedTakesModal: React.FC<SavedTakesModalProps> = ({ onBeforeStartR
             </button>
           </div>
         </div>
+
+        {/* Auto-Save to Phone Toggle Bar */}
+        <div className="mt-2.5 flex items-center justify-between gap-2 px-3 py-2 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 shrink-0">
+          <div className="min-w-0">
+            <div className="text-[11px] font-bold text-slate-800 dark:text-slate-200">
+              Auto-save to phone storage
+            </div>
+            <div className="text-[10px] font-mono text-slate-500 dark:text-slate-400 truncate">
+              {autoSaveToDevice
+                ? 'Saves a copy to Documents / Downloads when you stop'
+                : 'Keeps recordings inside the app only'}
+            </div>
+          </div>
+          <button
+            type="button"
+            role="switch"
+            aria-checked={autoSaveToDevice}
+            onClick={() => setAutoSaveToDevice(!autoSaveToDevice)}
+            className={`relative w-10 h-5.5 rounded-full transition cursor-pointer shrink-0 ${
+              autoSaveToDevice ? 'bg-[#f15a24]' : 'bg-slate-300 dark:bg-slate-700'
+            }`}
+            title="Toggle auto-save to phone storage"
+          >
+            <span
+              className={`absolute top-0.5 left-0.5 w-4.5 h-4.5 rounded-full bg-white shadow-xs transition-transform ${
+                autoSaveToDevice ? 'translate-x-4.5' : 'translate-x-0'
+              }`}
+            />
+          </button>
+        </div>
+
+        {exportNotice && (
+          <div className="mt-2 px-3 py-1.5 rounded-xl bg-emerald-500/12 border border-emerald-500/30 text-emerald-700 dark:text-emerald-300 text-[11px] font-mono font-semibold flex items-center gap-1.5 shrink-0">
+            <Check className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">{exportNotice}</span>
+          </div>
+        )}
 
         {/* List */}
         <div className="flex-1 overflow-y-auto mt-3 pr-1 space-y-2.5">
