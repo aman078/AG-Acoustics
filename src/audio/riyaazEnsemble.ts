@@ -1,8 +1,18 @@
 import { getSharedAudioContext } from './audioContext';
 import { tanpura } from './tanpuraEngine';
-import { BolType, TAAL_PRESETS, TaalPreset, getDayanPitchHz, playSyntheticTablaStroke } from './taalEngine';
+import {
+  BolType,
+  TAAL_PRESETS,
+  TaalPreset,
+  getDayanPitchHz,
+  playSyntheticTablaStroke,
+  playTablaSampleStroke,
+  preloadTablaSamples,
+} from './taalEngine';
 import { playLehraNote } from './lehraEngine';
 import { swarmandal } from './swarmandalEngine';
+
+export type TablaEngineMode = 'real' | 'synth';
 
 export interface RiyaazEnsembleState {
   isPlaying: boolean;
@@ -16,6 +26,7 @@ export interface RiyaazEnsembleState {
   isHapticEnabled: boolean;
   tablaVolume: number;
   bayanLevel: number;
+  tablaEngine: TablaEngineMode;
 }
 
 /**
@@ -41,6 +52,7 @@ class RiyaazEnsembleEngine {
   private isHapticEnabled: boolean = true;
   private tablaVolume: number = 0.95;
   private bayanLevel: number = 1.15;
+  private tablaEngine: TablaEngineMode = 'real';
 
   private listeners: Set<(state: RiyaazEnsembleState) => void> = new Set();
 
@@ -82,6 +94,11 @@ class RiyaazEnsembleEngine {
         const b = Number(savedBayan);
         if (!isNaN(b) && b >= 0.3 && b <= 1.6) this.bayanLevel = b;
       }
+
+      const savedEngine = localStorage.getItem('agsoft_tabla_engine');
+      if (savedEngine === 'real' || savedEngine === 'synth') {
+        this.tablaEngine = savedEngine;
+      }
     } catch {}
   }
 
@@ -104,7 +121,25 @@ class RiyaazEnsembleEngine {
       isHapticEnabled: this.isHapticEnabled,
       tablaVolume: this.tablaVolume,
       bayanLevel: this.bayanLevel,
+      tablaEngine: this.tablaEngine,
     };
+  }
+
+  public setTablaEngine(mode: TablaEngineMode) {
+    this.tablaEngine = mode;
+    try {
+      localStorage.setItem('agsoft_tabla_engine', mode);
+    } catch {}
+    if (mode === 'real') {
+      preloadTablaSamples(this.getAudioContext()).catch(() => {});
+    }
+    this.notify();
+  }
+
+  public ensureSamplesLoaded() {
+    if (this.tablaEngine === 'real') {
+      preloadTablaSamples(this.getAudioContext()).catch(() => {});
+    }
   }
 
   public setTablaVolume(volume: number) {
@@ -130,14 +165,12 @@ class RiyaazEnsembleEngine {
     if (ctx.state === 'suspended') {
       ctx.resume().catch(() => {});
     }
-    playSyntheticTablaStroke(
-      ctx,
-      bolType,
-      ctx.currentTime + 0.01,
-      getDayanPitchHz(this.rootKey),
-      this.tablaVolume,
-      this.bayanLevel
-    );
+    const pitch = getDayanPitchHz(this.rootKey);
+    if (this.tablaEngine === 'real') {
+      playTablaSampleStroke(ctx, bolType, ctx.currentTime + 0.01, pitch, this.tablaVolume, this.bayanLevel);
+    } else {
+      playSyntheticTablaStroke(ctx, bolType, ctx.currentTime + 0.01, pitch, this.tablaVolume, this.bayanLevel);
+    }
   }
 
   private notify() {
@@ -244,6 +277,9 @@ class RiyaazEnsembleEngine {
       this.rootKey = rootKey;
     }
     const ctx = this.getAudioContext();
+    if (this.tablaEngine === 'real') {
+      preloadTablaSamples(ctx).catch(() => {});
+    }
 
     // 1. Harmonize Tanpura Drone
     if (this.isTanpuraEnabled) {
@@ -290,14 +326,12 @@ class RiyaazEnsembleEngine {
       if (this.isTablaEnabled) {
         const matra = this.selectedTaal.matras[beatIdx % cycleLength];
         if (matra) {
-          playSyntheticTablaStroke(
-            ctx,
-            matra.type,
-            this.nextNoteTime,
-            getDayanPitchHz(this.rootKey),
-            this.tablaVolume,
-            this.bayanLevel
-          );
+          const pitch = getDayanPitchHz(this.rootKey);
+          if (this.tablaEngine === 'real') {
+            playTablaSampleStroke(ctx, matra.type, this.nextNoteTime, pitch, this.tablaVolume, this.bayanLevel);
+          } else {
+            playSyntheticTablaStroke(ctx, matra.type, this.nextNoteTime, pitch, this.tablaVolume, this.bayanLevel);
+          }
 
           // Haptic pulse
           if (this.isHapticEnabled && typeof navigator !== 'undefined' && 'vibrate' in navigator) {

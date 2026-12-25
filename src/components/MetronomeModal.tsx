@@ -123,6 +123,9 @@ export const MetronomeModal: React.FC<MetronomeModalProps> = ({ isOpen = true, o
     try {
       localStorage.setItem('agsoft_rhythm_mode', rhythmMode);
     } catch {}
+    if (rhythmMode === 'taal') {
+      riyaazEnsemble.ensureSamplesLoaded();
+    }
   }, [rhythmMode]);
 
   useEffect(() => {
@@ -453,6 +456,37 @@ export const MetronomeModal: React.FC<MetronomeModalProps> = ({ isOpen = true, o
                     <option key={k} value={k}>{k}</option>
                   ))}
                 </select>
+              </div>
+            </div>
+
+            {/* Real Studio Samples vs Synth Toggle */}
+            <div className="flex items-center justify-between gap-2 pb-1.5 border-b border-orange-500/15">
+              <span className="text-[10px] font-bold uppercase text-slate-600 dark:text-slate-300">
+                Tabla Sound:
+              </span>
+              <div className="flex items-center p-0.5 rounded-xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700">
+                <button
+                  type="button"
+                  onClick={() => riyaazEnsemble.setTablaEngine('real')}
+                  className={`px-2.5 py-0.5 rounded-lg text-[10px] font-mono font-bold transition cursor-pointer ${
+                    ensembleState.tablaEngine === 'real'
+                      ? 'bg-[#f15a24] text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Real Samples
+                </button>
+                <button
+                  type="button"
+                  onClick={() => riyaazEnsemble.setTablaEngine('synth')}
+                  className={`px-2.5 py-0.5 rounded-lg text-[10px] font-mono font-bold transition cursor-pointer ${
+                    ensembleState.tablaEngine === 'synth'
+                      ? 'bg-[#f15a24] text-white shadow-xs'
+                      : 'text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white'
+                  }`}
+                >
+                  Synth
+                </button>
               </div>
             </div>
 
