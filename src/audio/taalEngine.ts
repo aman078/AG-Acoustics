@@ -181,53 +181,128 @@ function getLeatherNoiseBuffer(ctx: AudioContext): AudioBuffer {
   return buffer;
 }
 
+// Authentic Dayān octave-3 root reference frequencies (multiplied by 2 internally to C4–B4)
+const DAYAN_ROOT_HZ: Record<string, number> = {
+  C: 130.81,
+  'C#': 138.59,
+  Db: 138.59,
+  D: 146.83,
+  'D#': 155.56,
+  Eb: 155.56,
+  E: 164.81,
+  F: 174.61,
+  'F#': 185.00,
+  Gb: 185.00,
+  G: 196.00,
+  'G#': 207.65,
+  Ab: 207.65,
+  A: 220.00,
+  'A#': 233.08,
+  Bb: 233.08,
+  B: 246.94,
+};
+
+export function getDayanPitchHz(rootKey: string): number {
+  return DAYAN_ROOT_HZ[rootKey] || 146.83;
+}
+
+// Shared soft-saturation + DynamicsCompressorNode bus so tabla hits loud & warm without clipping
+const tablaBusMap = new WeakMap<AudioContext, GainNode>();
+
+function makeWarmCurve(amount = 2.6): Float32Array<ArrayBuffer> {
+  const samples = 256;
+  const curve = new Float32Array(samples) as Float32Array<ArrayBuffer>;
+  for (let i = 0; i < samples; i++) {
+    const x = (i * 2) / samples - 1;
+    curve[i] = Math.tanh(x * amount);
+  }
+  return curve;
+}
+
+function getTablaOutputBus(ctx: AudioContext): GainNode {
+  const existing = tablaBusMap.get(ctx);
+  if (existing) return existing;
+
+  const inputGain = ctx.createGain();
+  inputGain.gain.value = 1.0;
+
+  const shaper = ctx.createWaveShaper();
+  shaper.curve = makeWarmCurve(1.8);
+  shaper.oversample = '2x';
+
+  const compressor = ctx.createDynamicsCompressor();
+  compressor.threshold.setValueAtTime(-12, ctx.currentTime);
+  compressor.knee.setValueAtTime(14, ctx.currentTime);
+  compressor.ratio.setValueAtTime(4, ctx.currentTime);
+  compressor.attack.setValueAtTime(0.003, ctx.currentTime);
+  compressor.release.setValueAtTime(0.14, ctx.currentTime);
+
+  const makeup = ctx.createGain();
+  makeup.gain.value = 1.35;
+
+  inputGain.connect(shaper);
+  shaper.connect(compressor);
+  compressor.connect(makeup);
+  makeup.connect(ctx.destination);
+
+  tablaBusMap.set(ctx, inputGain);
+  return inputGain;
+}
+
 /**
  * High-Presence Acoustic Tabla sound generator with physical speaker saturation:
- * Calibrated for maximum clarity and punch on phones, tablets, and laptops.
+ * Tuned dynamically to the active Root Key (Sa) on the Dayān while keeping the Bayān deep and punchy.
  */
 export function playSyntheticTablaStroke(
   ctx: AudioContext,
   bolType: BolType,
   time: number,
-  basePitchHz = 146.83 // Default D3 Dayān tuning (common for acoustic sitar / guitar / tanpura)
+  basePitchHz = 146.83, // Default D3 Dayān tuning (multiplied by 2 => D4)
+  volume = 1.0,
+  bayanBoost = 1.0
 ) {
+  const master = Math.max(0, Math.min(1.5, volume));
+  if (master <= 0.001) return;
+  const bass = Math.max(0.2, Math.min(1.8, bayanBoost));
+  const bus = getTablaOutputBus(ctx);
+
   switch (bolType) {
     case 'dha': {
-      // Dha = Dayān (Ta/Na rim) + Bayān (deep resonant Ghumki slide with mid-bass punch)
-      playBayanGhumki(ctx, time, 92, 54, 0.44, 1.25);
-      playDayanKinar(ctx, time, basePitchHz * 2, 0.24, 1.15);
-      playLeatherSlap(ctx, time, 0.45);
+      // Dha = Dayān (Ta/Na rim) + Bayān (deep resonant Ghumki thump with mid-bass punch)
+      playBayanGhumki(ctx, bus, time, 134, 56, 0.46, 1.05 * master * bass);
+      playDayanKinar(ctx, bus, time, basePitchHz * 2, 0.24, 0.95 * master);
+      playLeatherSlap(ctx, bus, time, 0.42 * master);
       break;
     }
     case 'dhin': {
-      // Dhin = Open Dayān ring (Sur) + soft Bayān resonance
-      playBayanGhumki(ctx, time, 96, 62, 0.48, 1.10);
-      playDayanSur(ctx, time, basePitchHz * 2, 0.42, 1.20);
-      playLeatherSlap(ctx, time, 0.35);
+      // Dhin = Open Dayān ring (Sur) + deep Bayān resonance
+      playBayanGhumki(ctx, bus, time, 138, 62, 0.50, 0.95 * master * bass);
+      playDayanSur(ctx, bus, time, basePitchHz * 2, 0.46, 1.0 * master);
+      playLeatherSlap(ctx, bus, time, 0.34 * master);
       break;
     }
     case 'ge': {
-      // Ge = Deep open Bayān bass glide alone with resonant punch
-      playBayanGhumki(ctx, time, 92, 52, 0.46, 1.30);
-      playLeatherSlap(ctx, time, 0.38);
+      // Ge = Deep open Bayān bass glide alone with chest-thumping punch
+      playBayanGhumki(ctx, bus, time, 132, 52, 0.48, 1.15 * master * bass);
+      playLeatherSlap(ctx, bus, time, 0.36 * master);
       break;
     }
     case 'tin': {
       // Tin = Open ringing Dayān resonant tone on Syahi (no bass)
-      playDayanSur(ctx, time, basePitchHz * 2, 0.38, 1.15);
-      playLeatherSlap(ctx, time, 0.28);
+      playDayanSur(ctx, bus, time, basePitchHz * 2, 0.42, 0.98 * master);
+      playLeatherSlap(ctx, bus, time, 0.28 * master);
       break;
     }
     case 'ta':
     case 'na': {
-      // Ta / Na = Crisp, high-pitched metallic rim strike on the Kinar border
-      playDayanKinar(ctx, time, basePitchHz * 2.25, 0.20, 1.25);
-      playLeatherSlap(ctx, time, 0.48);
+      // Ta / Na = Crisp, high-presence metallic rim strike on the Kinar border
+      playDayanKinar(ctx, bus, time, basePitchHz * 2.0, 0.22, 1.05 * master);
+      playLeatherSlap(ctx, bus, time, 0.46 * master);
       break;
     }
     case 'ke': {
       // Ke = Flat, muted flat-hand slap on Bayān skin
-      playMutedSlap(ctx, time);
+      playMutedSlap(ctx, bus, time, master * bass);
       break;
     }
   }
@@ -235,103 +310,108 @@ export function playSyntheticTablaStroke(
 
 /**
  * Bayān (Bass Kettle Drum) with Speaker Harmonic Saturation:
- * Uses a fundamental oscillator + a strong 2nd/3rd harmonic punch that translates
- * loudly onto small smartphone speakers (120Hz-220Hz range) while still delivering
- * sub-bass for headphones.
+ * Combines deep sub-bass glide (132Hz -> 56Hz) with a strong 2nd harmonic punch
+ * so small phone & laptop speakers project an audible, warm tabla thump.
  */
 function playBayanGhumki(
   ctx: AudioContext,
+  dest: AudioNode,
   time: number,
   startFreq: number,
   endFreq: number,
   duration: number,
   gainLevel: number
 ) {
-  const osc1 = ctx.createOscillator();
+  const oscSub = ctx.createOscillator();
   const oscPunch = ctx.createOscillator();
+  const punchGain = ctx.createGain();
   const gain = ctx.createGain();
   const filter = ctx.createBiquadFilter();
 
-  // Lowpass filter tailored for punch and presence
   filter.type = 'lowpass';
-  filter.frequency.setValueAtTime(360, time);
-  filter.frequency.exponentialRampToValueAtTime(140, time + duration);
+  filter.frequency.setValueAtTime(420, time);
+  filter.frequency.exponentialRampToValueAtTime(145, time + duration);
+  filter.Q.setValueAtTime(2.2, time);
 
-  // Deep fundamental frequency
-  osc1.type = 'sine';
-  osc1.frequency.setValueAtTime(startFreq, time);
-  osc1.frequency.exponentialRampToValueAtTime(endFreq, time + duration * 0.85);
+  // Fundamental thump with authentic downward pitch bend
+  oscSub.type = 'sine';
+  oscSub.frequency.setValueAtTime(startFreq, time);
+  oscSub.frequency.exponentialRampToValueAtTime(endFreq, time + duration * 0.78);
 
-  // Speaker punch harmonic (allows phones and laptops to clearly project the bass stroke)
+  // Speaker punch harmonic (projects clearly in 120Hz-260Hz on phones/laptops)
   oscPunch.type = 'triangle';
-  oscPunch.frequency.setValueAtTime(startFreq * 2.0, time);
-  oscPunch.frequency.exponentialRampToValueAtTime(endFreq * 2.0, time + duration * 0.85);
+  oscPunch.frequency.setValueAtTime(startFreq * 1.9, time);
+  oscPunch.frequency.exponentialRampToValueAtTime(endFreq * 1.9, time + duration * 0.6);
+  punchGain.gain.setValueAtTime(0.42, time);
 
-  // Full-bodied volume envelope
-  gain.gain.setValueAtTime(gainLevel, time);
+  // Punchy attack envelope
+  gain.gain.setValueAtTime(0.001, time);
+  gain.gain.linearRampToValueAtTime(gainLevel, time + 0.004);
   gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
 
-  osc1.connect(filter);
-  oscPunch.connect(filter);
+  oscSub.connect(filter);
+  oscPunch.connect(punchGain);
+  punchGain.connect(filter);
   filter.connect(gain);
-  gain.connect(ctx.destination);
+  gain.connect(dest);
 
-  osc1.start(time);
+  oscSub.start(time);
   oscPunch.start(time);
-  osc1.stop(time + duration + 0.02);
+  oscSub.stop(time + duration + 0.02);
   oscPunch.stop(time + duration + 0.02);
 }
 
 /**
  * Dayān Open Ring (Sur / Syahi Strike):
- * High-presence singing bell tone with widened Q band to prevent volume loss.
+ * Authentic inharmonic iron-paste modal partials (1.0x, 1.59x, 2.13x, 2.91x).
  */
 function playDayanSur(
   ctx: AudioContext,
+  dest: AudioNode,
   time: number,
   freq: number,
   duration: number,
   gainLevel: number
 ) {
-  const oscFundamental = ctx.createOscillator();
-  const oscSyahiHarmonic = ctx.createOscillator();
-  const gain = ctx.createGain();
-  const filter = ctx.createBiquadFilter();
+  const modes = [
+    { ratio: 1.0, type: 'sine' as OscillatorType, level: 0.72, decay: 1.0 },
+    { ratio: 1.59, type: 'triangle' as OscillatorType, level: 0.28, decay: 0.62 },
+    { ratio: 2.13, type: 'sine' as OscillatorType, level: 0.16, decay: 0.45 },
+    { ratio: 2.91, type: 'sine' as OscillatorType, level: 0.09, decay: 0.30 },
+  ];
 
-  // Syahi metallic resonance band with widened Q to maintain strong output volume
-  filter.type = 'bandpass';
-  filter.frequency.setValueAtTime(freq * 1.25, time);
-  filter.Q.setValueAtTime(1.8, time);
+  const master = ctx.createGain();
+  master.gain.setValueAtTime(gainLevel, time);
+  master.connect(dest);
 
-  // Pure fundamental note
-  oscFundamental.type = 'sine';
-  oscFundamental.frequency.setValueAtTime(freq, time);
+  for (const mode of modes) {
+    const osc = ctx.createOscillator();
+    const g = ctx.createGain();
+    const modeDur = duration * mode.decay;
 
-  // Over-harmonic from the iron-paste center
-  oscSyahiHarmonic.type = 'triangle';
-  oscSyahiHarmonic.frequency.setValueAtTime(freq * 1.58, time);
+    osc.type = mode.type;
+    osc.frequency.setValueAtTime(freq * mode.ratio * 1.015, time);
+    osc.frequency.exponentialRampToValueAtTime(freq * mode.ratio, time + 0.025);
 
-  gain.gain.setValueAtTime(gainLevel, time);
-  gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
+    g.gain.setValueAtTime(0.001, time);
+    g.gain.linearRampToValueAtTime(mode.level, time + 0.002);
+    g.gain.exponentialRampToValueAtTime(0.001, time + modeDur);
 
-  // Direct connection for fundamental + filtered harmonic ensures high volume
-  oscFundamental.connect(gain);
-  oscSyahiHarmonic.connect(filter);
-  filter.connect(gain);
-  gain.connect(ctx.destination);
+    osc.connect(g);
+    g.connect(master);
 
-  oscFundamental.start(time);
-  oscSyahiHarmonic.start(time);
-  oscFundamental.stop(time + duration + 0.02);
-  oscSyahiHarmonic.stop(time + duration + 0.02);
+    osc.start(time);
+    osc.stop(time + modeDur + 0.02);
+  }
 }
 
 /**
  * Dayān Rim Strike (Kinar / Na / Ta):
- * Piercing, snappy acoustic rim slap with boost.
+ * Snappy, singing acoustic rim slap with tuned harmonic ring.
  */
 function playDayanKinar(
   ctx: AudioContext,
+  dest: AudioNode,
   time: number,
   freq: number,
   duration: number,
@@ -339,26 +419,34 @@ function playDayanKinar(
 ) {
   const osc1 = ctx.createOscillator();
   const osc2 = ctx.createOscillator();
-  const gain = ctx.createGain();
+  const g1 = ctx.createGain();
+  const g2 = ctx.createGain();
   const filter = ctx.createBiquadFilter();
 
   filter.type = 'bandpass';
-  filter.frequency.setValueAtTime(freq * 1.35, time);
-  filter.Q.setValueAtTime(2.2, time);
+  filter.frequency.setValueAtTime(freq * 1.85, time);
+  filter.Q.setValueAtTime(1.6, time);
 
   osc1.type = 'triangle';
-  osc1.frequency.setValueAtTime(freq, time);
+  osc1.frequency.setValueAtTime(freq * 1.02, time);
+  osc1.frequency.exponentialRampToValueAtTime(freq, time + 0.015);
 
   osc2.type = 'sine';
-  osc2.frequency.setValueAtTime(freq * 2.45, time);
+  osc2.frequency.setValueAtTime(freq * 2.13, time);
 
-  gain.gain.setValueAtTime(gainLevel, time);
-  gain.gain.exponentialRampToValueAtTime(0.001, time + duration);
+  g1.gain.setValueAtTime(0.001, time);
+  g1.gain.linearRampToValueAtTime(gainLevel * 0.8, time + 0.002);
+  g1.gain.exponentialRampToValueAtTime(0.001, time + duration);
 
-  osc1.connect(gain);
+  g2.gain.setValueAtTime(0.001, time);
+  g2.gain.linearRampToValueAtTime(gainLevel * 0.55, time + 0.002);
+  g2.gain.exponentialRampToValueAtTime(0.001, time + duration * 0.72);
+
+  osc1.connect(g1);
+  g1.connect(dest);
   osc2.connect(filter);
-  filter.connect(gain);
-  gain.connect(ctx.destination);
+  filter.connect(g2);
+  g2.connect(dest);
 
   osc1.start(time);
   osc2.start(time);
@@ -369,23 +457,23 @@ function playDayanKinar(
 /**
  * Finger Slap Transient on Goat Skin (Sharp transient impact)
  */
-function playLeatherSlap(ctx: AudioContext, time: number, level: number) {
+function playLeatherSlap(ctx: AudioContext, dest: AudioNode, time: number, level: number) {
   try {
     const noise = ctx.createBufferSource();
     noise.buffer = getLeatherNoiseBuffer(ctx);
 
     const filter = ctx.createBiquadFilter();
     filter.type = 'bandpass';
-    filter.frequency.setValueAtTime(2200, time);
-    filter.Q.setValueAtTime(1.5, time);
+    filter.frequency.setValueAtTime(2400, time);
+    filter.Q.setValueAtTime(1.4, time);
 
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(level, time);
-    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.035);
+    gain.gain.exponentialRampToValueAtTime(0.0001, time + 0.032);
 
     noise.connect(filter);
     filter.connect(gain);
-    gain.connect(ctx.destination);
+    gain.connect(dest);
 
     noise.start(time);
     noise.stop(time + 0.04);
@@ -395,27 +483,28 @@ function playLeatherSlap(ctx: AudioContext, time: number, level: number) {
 /**
  * Muted 'Ke' slap simulation: flat hand striking dough skin with distinct acoustic crack
  */
-function playMutedSlap(ctx: AudioContext, time: number) {
+function playMutedSlap(ctx: AudioContext, dest: AudioNode, time: number, level: number) {
   const osc = ctx.createOscillator();
   const gain = ctx.createGain();
   const filter = ctx.createBiquadFilter();
 
   filter.type = 'lowpass';
-  filter.frequency.setValueAtTime(180, time);
+  filter.frequency.setValueAtTime(210, time);
 
   osc.type = 'triangle';
-  osc.frequency.setValueAtTime(140, time);
-  osc.frequency.exponentialRampToValueAtTime(55, time + 0.06);
+  osc.frequency.setValueAtTime(155, time);
+  osc.frequency.exponentialRampToValueAtTime(55, time + 0.065);
 
-  gain.gain.setValueAtTime(0.85, time);
-  gain.gain.exponentialRampToValueAtTime(0.001, time + 0.06);
+  gain.gain.setValueAtTime(0.001, time);
+  gain.gain.linearRampToValueAtTime(0.75 * level, time + 0.002);
+  gain.gain.exponentialRampToValueAtTime(0.001, time + 0.065);
 
   osc.connect(filter);
   filter.connect(gain);
-  gain.connect(ctx.destination);
+  gain.connect(dest);
 
-  playLeatherSlap(ctx, time, 0.45);
+  playLeatherSlap(ctx, dest, time, 0.42 * level);
 
   osc.start(time);
-  osc.stop(time + 0.07);
+  osc.stop(time + 0.075);
 }

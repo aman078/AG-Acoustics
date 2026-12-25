@@ -1,6 +1,6 @@
 import { getSharedAudioContext } from './audioContext';
 import { tanpura } from './tanpuraEngine';
-import { TAAL_PRESETS, TaalPreset, playSyntheticTablaStroke } from './taalEngine';
+import { BolType, TAAL_PRESETS, TaalPreset, getDayanPitchHz, playSyntheticTablaStroke } from './taalEngine';
 import { playLehraNote } from './lehraEngine';
 import { swarmandal } from './swarmandalEngine';
 
@@ -14,6 +14,8 @@ export interface RiyaazEnsembleState {
   isLehraEnabled: boolean;
   isTanpuraEnabled: boolean;
   isHapticEnabled: boolean;
+  tablaVolume: number;
+  bayanLevel: number;
 }
 
 /**
@@ -37,6 +39,8 @@ class RiyaazEnsembleEngine {
   private isLehraEnabled: boolean = true;
   private isTanpuraEnabled: boolean = true;
   private isHapticEnabled: boolean = true;
+  private tablaVolume: number = 0.95;
+  private bayanLevel: number = 1.15;
 
   private listeners: Set<(state: RiyaazEnsembleState) => void> = new Set();
 
@@ -66,6 +70,18 @@ class RiyaazEnsembleEngine {
 
       const savedHaptic = localStorage.getItem('agsoft_metronome_haptic');
       if (savedHaptic !== null) this.isHapticEnabled = JSON.parse(savedHaptic);
+
+      const savedTablaVol = localStorage.getItem('agsoft_tabla_volume');
+      if (savedTablaVol !== null) {
+        const v = Number(savedTablaVol);
+        if (!isNaN(v) && v >= 0 && v <= 1.2) this.tablaVolume = v;
+      }
+
+      const savedBayan = localStorage.getItem('agsoft_bayan_level');
+      if (savedBayan !== null) {
+        const b = Number(savedBayan);
+        if (!isNaN(b) && b >= 0.3 && b <= 1.6) this.bayanLevel = b;
+      }
     } catch {}
   }
 
@@ -86,7 +102,42 @@ class RiyaazEnsembleEngine {
       isLehraEnabled: this.isLehraEnabled,
       isTanpuraEnabled: this.isTanpuraEnabled,
       isHapticEnabled: this.isHapticEnabled,
+      tablaVolume: this.tablaVolume,
+      bayanLevel: this.bayanLevel,
     };
+  }
+
+  public setTablaVolume(volume: number) {
+    const clamped = Math.max(0, Math.min(1.2, volume));
+    this.tablaVolume = clamped;
+    try {
+      localStorage.setItem('agsoft_tabla_volume', String(clamped));
+    } catch {}
+    this.notify();
+  }
+
+  public setBayanLevel(level: number) {
+    const clamped = Math.max(0.3, Math.min(1.6, level));
+    this.bayanLevel = clamped;
+    try {
+      localStorage.setItem('agsoft_bayan_level', String(clamped));
+    } catch {}
+    this.notify();
+  }
+
+  public previewBol(bolType: BolType) {
+    const ctx = this.getAudioContext();
+    if (ctx.state === 'suspended') {
+      ctx.resume().catch(() => {});
+    }
+    playSyntheticTablaStroke(
+      ctx,
+      bolType,
+      ctx.currentTime + 0.01,
+      getDayanPitchHz(this.rootKey),
+      this.tablaVolume,
+      this.bayanLevel
+    );
   }
 
   private notify() {
@@ -235,11 +286,18 @@ class RiyaazEnsembleEngine {
       const beatIdx = this.currentBeat;
       const beatDuration = 60.0 / Math.max(30, this.bpm);
 
-      // Play Tabla Stroke
+      // Play Tabla Stroke (Tuned dynamically to active Root Key Sa!)
       if (this.isTablaEnabled) {
         const matra = this.selectedTaal.matras[beatIdx % cycleLength];
         if (matra) {
-          playSyntheticTablaStroke(ctx, matra.type, this.nextNoteTime);
+          playSyntheticTablaStroke(
+            ctx,
+            matra.type,
+            this.nextNoteTime,
+            getDayanPitchHz(this.rootKey),
+            this.tablaVolume,
+            this.bayanLevel
+          );
 
           // Haptic pulse
           if (this.isHapticEnabled && typeof navigator !== 'undefined' && 'vibrate' in navigator) {

@@ -1,8 +1,46 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Play, Pause, X, Plus, Minus, RotateCcw, Volume2 } from 'lucide-react';
-import { TAAL_PRESETS, TaalPreset } from '../audio/taalEngine';
+import { BolType, TAAL_PRESETS, TaalPreset } from '../audio/taalEngine';
 import { riyaazEnsemble, RiyaazEnsembleState } from '../audio/riyaazEnsemble';
 import { getSharedAudioContext } from '../audio/audioContext';
+
+type MetronomeSound = 'woodblock' | 'click' | 'beep';
+
+// Shared high-presence compressor bus for Western metronome clicks
+const metroBusMap = new WeakMap<AudioContext, GainNode>();
+function getMetronomeBus(ctx: AudioContext): GainNode {
+  const existing = metroBusMap.get(ctx);
+  if (existing) return existing;
+
+  const input = ctx.createGain();
+  input.gain.value = 1.0;
+
+  const comp = ctx.createDynamicsCompressor();
+  comp.threshold.setValueAtTime(-10, ctx.currentTime);
+  comp.knee.setValueAtTime(10, ctx.currentTime);
+  comp.ratio.setValueAtTime(6, ctx.currentTime);
+  comp.attack.setValueAtTime(0.001, ctx.currentTime);
+  comp.release.setValueAtTime(0.08, ctx.currentTime);
+
+  const makeup = ctx.createGain();
+  makeup.gain.value = 1.5;
+
+  input.connect(comp);
+  comp.connect(makeup);
+  makeup.connect(ctx.destination);
+
+  metroBusMap.set(ctx, input);
+  return input;
+}
+
+const BOL_PREVIEW_PADS: { type: BolType; label: string }[] = [
+  { type: 'dha', label: 'Dha' },
+  { type: 'dhin', label: 'Dhin' },
+  { type: 'tin', label: 'Tin' },
+  { type: 'ta', label: 'Ta' },
+  { type: 'ge', label: 'Ge' },
+  { type: 'ke', label: 'Ke' },
+];
 
 interface MetronomeModalProps {
   isOpen?: boolean;
@@ -46,6 +84,35 @@ export const MetronomeModal: React.FC<MetronomeModalProps> = ({ isOpen = true, o
   });
   const [isWesternPlaying, setIsWesternPlaying] = useState<boolean>(false);
   const [westernBeat, setWesternBeat] = useState<number>(0);
+  const [metronomeVolume, setMetronomeVolume] = useState<number>(() => {
+    try {
+      const saved = localStorage.getItem('agsoft_metronome_volume');
+      if (saved !== null) {
+        const val = Number(saved);
+        if (!isNaN(val) && val >= 0 && val <= 1) return val;
+      }
+    } catch {}
+    return 0.95;
+  });
+  const [metronomeSound, setMetronomeSound] = useState<MetronomeSound>(() => {
+    try {
+      const saved = localStorage.getItem('agsoft_metronome_sound');
+      if (saved === 'woodblock' || saved === 'click' || saved === 'beep') return saved;
+    } catch {}
+    return 'woodblock';
+  });
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('agsoft_metronome_volume', String(metronomeVolume));
+    } catch {}
+  }, [metronomeVolume]);
+
+  useEffect(() => {
+    try {
+      localStorage.setItem('agsoft_metronome_sound', metronomeSound);
+    } catch {}
+  }, [metronomeSound]);
 
   // Synchronize western BPM with ensemble BPM when changed
   useEffect(() => {
@@ -77,23 +144,93 @@ export const MetronomeModal: React.FC<MetronomeModalProps> = ({ isOpen = true, o
   beatsPerMeasureRef.current = beatsPerMeasure;
   const isHapticRef = useRef<boolean>(ensembleState.isHapticEnabled);
   isHapticRef.current = ensembleState.isHapticEnabled;
+  const volumeRef = useRef<number>(metronomeVolume);
+  volumeRef.current = metronomeVolume;
+  const soundRef = useRef<MetronomeSound>(metronomeSound);
+  soundRef.current = metronomeSound;
 
   const scheduleWesternClick = (beatIndex: number, time: number) => {
     const ctx = getSharedAudioContext();
-    const osc = ctx.createOscillator();
-    const gain = ctx.createGain();
+    const bus = getMetronomeBus(ctx);
+    const vol = Math.max(0, Math.min(1, volumeRef.current));
+    if (vol <= 0.001) return;
 
     const isFirstBeat = beatIndex === 0;
-    osc.frequency.setValueAtTime(isFirstBeat ? 1000 : 700, time);
+    const sound = soundRef.current;
 
-    gain.gain.setValueAtTime(1, time);
-    gain.gain.exponentialRampToValueAtTime(0.001, time + 0.04);
+    if (sound === 'woodblock') {
+      // Punchy dual-harmonic woodblock body + sharp transient click
+      const body = ctx.createOscillator();
+      const overtone = ctx.createOscillator();
+      const gain = ctx.createGain();
+      const overGain = ctx.createGain();
 
-    osc.connect(gain);
-    gain.connect(ctx.destination);
+      const f1 = isFirstBeat ? 1120 : 800;
+      const f2 = isFirstBeat ? 1680 : 1240;
 
-    osc.start(time);
-    osc.stop(time + 0.05);
+      body.type = 'triangle';
+      body.frequency.setValueAtTime(f1 * 1.15, time);
+      body.frequency.exponentialRampToValueAtTime(f1, time + 0.015);
+
+      overtone.type = 'sine';
+      overtone.frequency.setValueAtTime(f2, time);
+      overGain.gain.setValueAtTime(0.45, time);
+
+      gain.gain.setValueAtTime(0.001, time);
+      gain.gain.linearRampToValueAtTime(vol * (isFirstBeat ? 1.0 : 0.8), time + 0.002);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.075);
+
+      body.connect(gain);
+      overtone.connect(overGain);
+      overGain.connect(gain);
+      gain.connect(bus);
+
+      body.start(time);
+      overtone.start(time);
+      body.stop(time + 0.085);
+      overtone.stop(time + 0.085);
+    } else if (sound === 'click') {
+      // Ultra-sharp studio click that cuts cleanly through guitar strumming
+      const osc = ctx.createOscillator();
+      const filter = ctx.createBiquadFilter();
+      const gain = ctx.createGain();
+
+      filter.type = 'bandpass';
+      filter.frequency.setValueAtTime(isFirstBeat ? 2600 : 1850, time);
+      filter.Q.setValueAtTime(1.6, time);
+
+      osc.type = 'square';
+      osc.frequency.setValueAtTime(isFirstBeat ? 2200 : 1550, time);
+      osc.frequency.exponentialRampToValueAtTime(isFirstBeat ? 900 : 650, time + 0.02);
+
+      gain.gain.setValueAtTime(0.001, time);
+      gain.gain.linearRampToValueAtTime(vol * (isFirstBeat ? 1.0 : 0.82), time + 0.001);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.032);
+
+      osc.connect(filter);
+      filter.connect(gain);
+      gain.connect(bus);
+
+      osc.start(time);
+      osc.stop(time + 0.04);
+    } else {
+      // Classic loud harmonic beep
+      const osc = ctx.createOscillator();
+      const gain = ctx.createGain();
+
+      osc.type = 'triangle';
+      osc.frequency.setValueAtTime(isFirstBeat ? 1200 : 840, time);
+
+      gain.gain.setValueAtTime(0.001, time);
+      gain.gain.linearRampToValueAtTime(vol * (isFirstBeat ? 0.95 : 0.78), time + 0.003);
+      gain.gain.exponentialRampToValueAtTime(0.001, time + 0.08);
+
+      osc.connect(gain);
+      gain.connect(bus);
+
+      osc.start(time);
+      osc.stop(time + 0.09);
+    }
 
     if (isHapticRef.current && typeof navigator !== 'undefined' && 'vibrate' in navigator) {
       try {
@@ -287,31 +424,86 @@ export const MetronomeModal: React.FC<MetronomeModalProps> = ({ isOpen = true, o
             ))}
           </div>
 
-          {/* Lehra Nagma Melody & Root Key Selector */}
-          <div className="mt-2 p-2 rounded-xl bg-orange-500/10 border border-orange-500/20 flex items-center justify-between text-xs font-mono">
-            <button
-              onClick={() => riyaazEnsemble.setToggles({ lehra: !ensembleState.isLehraEnabled })}
-              className={`px-2 py-1 rounded-lg font-bold flex items-center gap-1.5 transition cursor-pointer border ${
-                ensembleState.isLehraEnabled
-                  ? 'bg-amber-500 text-slate-950 border-amber-400'
-                  : 'bg-white/10 text-slate-400 border-white/10'
-              }`}
-            >
-              <span>🎹</span>
-              <span>Lehra (Nagma): {ensembleState.isLehraEnabled ? 'ON' : 'OFF'}</span>
-            </button>
+          {/* Tabla Key (Sa) + Lehra + Volume/Bayan Controls + Bol Preview Pads */}
+          <div className="mt-2 p-2.5 rounded-2xl bg-orange-500/10 border border-orange-500/20 flex flex-col gap-2 text-xs font-mono">
+            <div className="flex items-center justify-between gap-2">
+              <button
+                onClick={() => riyaazEnsemble.setToggles({ lehra: !ensembleState.isLehraEnabled })}
+                className={`px-2 py-1 rounded-lg font-bold flex items-center gap-1.5 transition cursor-pointer border ${
+                  ensembleState.isLehraEnabled
+                    ? 'bg-amber-500 text-slate-950 border-amber-400'
+                    : 'bg-white/70 dark:bg-white/10 text-slate-700 dark:text-slate-300 border-slate-300 dark:border-white/10'
+                }`}
+              >
+                <span>🎹</span>
+                <span>Lehra: {ensembleState.isLehraEnabled ? 'ON' : 'OFF'}</span>
+              </button>
 
-            {/* Root Key for Lehra */}
-            <select
-              value={ensembleState.rootKey}
-              onChange={(e) => riyaazEnsemble.setRootKey(e.target.value)}
-              className="bg-white dark:bg-slate-800 border border-orange-500/30 rounded-lg px-2 py-1 text-slate-900 dark:text-amber-300 font-bold outline-hidden cursor-pointer"
-              title="Root Key for Harmonium Lehra"
-            >
-              {['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'].map((k) => (
-                <option key={k} value={k}>{k}</option>
+              <div className="flex items-center gap-1.5">
+                <span className="text-[10px] font-bold uppercase text-slate-600 dark:text-slate-300">
+                  Tabla Key (Sa):
+                </span>
+                <select
+                  value={ensembleState.rootKey}
+                  onChange={(e) => riyaazEnsemble.setRootKey(e.target.value)}
+                  className="bg-white dark:bg-slate-800 border border-[#f15a24]/40 rounded-lg px-2 py-1 text-slate-900 dark:text-amber-300 font-bold outline-hidden cursor-pointer"
+                  title="Tunes both the Tabla Dayān and Harmonium Lehra to this Root Key (Sa)"
+                >
+                  {['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'].map((k) => (
+                    <option key={k} value={k}>{k}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+
+            {/* Tabla Volume & Bayān Bass Thump Sliders */}
+            <div className="grid grid-cols-2 gap-2.5 pt-1 border-t border-orange-500/15">
+              <label className="flex flex-col gap-1">
+                <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300 flex items-center justify-between">
+                  <span>VOL</span>
+                  <span className="text-[#f15a24]">{Math.round(ensembleState.tablaVolume * 100)}%</span>
+                </span>
+                <input
+                  type="range"
+                  min={0}
+                  max={1.2}
+                  step={0.05}
+                  value={ensembleState.tablaVolume}
+                  onChange={(e) => riyaazEnsemble.setTablaVolume(Number(e.target.value))}
+                  className="w-full accent-[#f15a24] cursor-pointer"
+                />
+              </label>
+              <label className="flex flex-col gap-1">
+                <span className="text-[10px] font-bold text-slate-600 dark:text-slate-300 flex items-center justify-between">
+                  <span>BAYĀN THUMP</span>
+                  <span className="text-[#f15a24]">{Math.round(ensembleState.bayanLevel * 100)}%</span>
+                </span>
+                <input
+                  type="range"
+                  min={0.4}
+                  max={1.6}
+                  step={0.05}
+                  value={ensembleState.bayanLevel}
+                  onChange={(e) => riyaazEnsemble.setBayanLevel(Number(e.target.value))}
+                  className="w-full accent-[#f15a24] cursor-pointer"
+                />
+              </label>
+            </div>
+
+            {/* Playable Bol Preview Pads */}
+            <div className="grid grid-cols-6 gap-1 pt-1 border-t border-orange-500/15">
+              {BOL_PREVIEW_PADS.map((pad) => (
+                <button
+                  key={pad.type}
+                  type="button"
+                  onClick={() => riyaazEnsemble.previewBol(pad.type)}
+                  className="py-1 rounded-lg bg-white dark:bg-slate-800/90 hover:bg-[#f15a24] hover:text-white border border-slate-200 dark:border-slate-700 text-[10px] font-bold text-slate-800 dark:text-slate-200 transition active:scale-95 cursor-pointer"
+                  title={`Play ${pad.label} (tuned to ${ensembleState.rootKey})`}
+                >
+                  {pad.label}
+                </button>
               ))}
-            </select>
+            </div>
           </div>
         </div>
       )}
@@ -473,26 +665,64 @@ export const MetronomeModal: React.FC<MetronomeModalProps> = ({ isOpen = true, o
         </button>
       </div>
 
-      {/* Time Signature Buttons (Western Mode) */}
+      {/* Time Signature, Volume & Sound Selector (Western Mode) */}
       {rhythmMode === 'western' && (
-        <div className="flex items-center gap-2 mt-3 text-xs text-slate-600 dark:text-slate-400">
-          <span className="font-bold">TIME:</span>
-          {[2, 3, 4, 6].map((num) => (
-            <button
-              key={num}
-              onClick={() => {
-                setBeatsPerMeasure(num);
-                setWesternBeat(0);
-              }}
-              className={`px-3 py-1 rounded-xl font-mono text-xs font-bold transition cursor-pointer ${
-                beatsPerMeasure === num
-                  ? 'bg-[#f15a24] text-white font-extrabold shadow-sm'
-                  : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700'
-              }`}
-            >
-              {num}/4
-            </button>
-          ))}
+        <div className="w-full mt-3 flex flex-col gap-2.5 text-xs text-slate-600 dark:text-slate-400">
+          <div className="flex items-center justify-center gap-2">
+            <span className="font-bold">TIME:</span>
+            {[2, 3, 4, 6].map((num) => (
+              <button
+                key={num}
+                onClick={() => {
+                  setBeatsPerMeasure(num);
+                  setWesternBeat(0);
+                }}
+                className={`px-3 py-1 rounded-xl font-mono text-xs font-bold transition cursor-pointer ${
+                  beatsPerMeasure === num
+                    ? 'bg-[#f15a24] text-white font-extrabold shadow-sm'
+                    : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 hover:bg-slate-200 dark:hover:bg-slate-700 border border-slate-300 dark:border-slate-700'
+                }`}
+              >
+                {num}/4
+              </button>
+            ))}
+          </div>
+
+          <div className="flex items-center justify-between gap-2 px-2.5 py-2 rounded-xl bg-slate-50 dark:bg-slate-800/50 border border-slate-200 dark:border-slate-700/60">
+            <div className="flex items-center gap-1.5 flex-1 min-w-0">
+              <Volume2 className="w-3.5 h-3.5 text-[#f15a24] shrink-0" />
+              <input
+                type="range"
+                min={0}
+                max={1}
+                step={0.05}
+                value={metronomeVolume}
+                onChange={(e) => setMetronomeVolume(Number(e.target.value))}
+                className="w-full accent-[#f15a24] cursor-pointer"
+                aria-label="Metronome Volume"
+              />
+              <span className="text-[10px] font-mono font-bold text-[#f15a24] w-8 text-right shrink-0">
+                {Math.round(metronomeVolume * 100)}%
+              </span>
+            </div>
+
+            <div className="flex items-center gap-1 shrink-0">
+              {(['woodblock', 'click', 'beep'] as MetronomeSound[]).map((s) => (
+                <button
+                  key={s}
+                  type="button"
+                  onClick={() => setMetronomeSound(s)}
+                  className={`px-2 py-0.5 rounded-lg text-[10px] font-mono font-bold capitalize transition cursor-pointer border ${
+                    metronomeSound === s
+                      ? 'bg-[#f15a24] text-white border-[#f15a24]'
+                      : 'bg-white dark:bg-slate-900 text-slate-600 dark:text-slate-300 border-slate-200 dark:border-slate-700'
+                  }`}
+                >
+                  {s === 'woodblock' ? 'Wood' : s}
+                </button>
+              ))}
+            </div>
+          </div>
         </div>
       )}
 
